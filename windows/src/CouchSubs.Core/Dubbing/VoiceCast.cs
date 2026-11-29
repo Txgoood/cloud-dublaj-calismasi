@@ -83,6 +83,33 @@ public sealed class VoiceCast
 
     public static string Key(string name) => name.Trim().ToUpperInvariant();
 
+    public static bool IsMandyAlias(string name) => Key(name).TrimEnd('•', '.', ' ') is
+        "MANDV" or "MAPDY" or "MÄH'DY" or "MÄH’DY" or "MÅÖDY";
+
+    // Repair legacy OCR aliases in the GTA profile once. Keep an explicitly
+    // grouped character or an already suitable canonical voice.
+    public bool ConsolidateMandyAliases()
+    {
+        var aliases = Assignments.Keys.Concat(Groups.Keys).Concat(SuggestedNames.Keys)
+            .Where(IsMandyAlias).Distinct(StringComparer.Ordinal).ToArray();
+        if (aliases.Length == 0) return false;
+        const string name = "MANDY";
+        if (!Groups.ContainsKey(name) && (!Assignments.TryGetValue(name, out var current) ||
+            current.Gender() != VoiceGender.Female))
+        {
+            Assignments[name] = aliases.Select(alias => Assignments.TryGetValue(alias, out var voice)
+                ? (DubbingVoice?)voice : null).FirstOrDefault(voice => voice?.Gender() == VoiceGender.Female)
+                ?? FemaleNpcVoice ?? ChooseVoice(CharacterGroup.Female);
+        }
+        foreach (var alias in aliases)
+        {
+            Assignments.Remove(alias);
+            Groups.Remove(alias);
+            SuggestedNames.Remove(alias);
+        }
+        return true;
+    }
+
     public static CharacterGroup? GenericSpeakerGroup(string name)
     {
         var label = string.Concat(name.Normalize(NormalizationForm.FormD)
@@ -120,6 +147,7 @@ public sealed class VoiceCast
     {
         "JASON DUVAL" => "JASON",
         "LUCIA CAMINOS" => "LUCIA",
+        var key when IsMandyAlias(key) => "MANDY",
         _ => Key(name),
     };
 
@@ -208,7 +236,7 @@ public sealed class VoiceCast
     {
         var key = SpeakerKey(name);
         if (Groups.TryGetValue(key, out var group)) return group;
-        return NameGender.Guess(name) switch
+        return NameGender.Guess(key) switch
         {
             VoiceGender.Male => CharacterGroup.Male,
             VoiceGender.Female => CharacterGroup.Female,
@@ -266,7 +294,7 @@ public static class NameGender
         "anna", "emma", "olivia", "sophia", "isabella", "mia", "amelia", "harper", "evelyn", "abigail", "emily", "ella",
         "elizabeth", "sofia", "avery", "scarlett", "grace", "chloe", "victoria", "lily", "hannah", "zoe", "nora", "sarah",
         "rachel", "rebecca", "laura", "julia", "maria", "kate", "katie", "lucy", "alice", "eve", "helen", "linda", "susan",
-        "karen", "nancy", "lisa", "betty", "margaret", "sandra", "kim", "shirley", "mother", "mom", "mum", "queen", "princess", "lady",
+        "karen", "nancy", "lisa", "betty", "margaret", "sandra", "kim", "mandy", "shirley", "mother", "mom", "mum", "queen", "princess", "lady",
         "girl", "woman", "sister", "aunt", "grandma", "witch", "goddess", "daughter", "wife",
     };
 

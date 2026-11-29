@@ -181,6 +181,28 @@ public class DubberTests
     }
 
     [Fact]
+    public async Task QueuedAutomaticVoiceCannotReplaceAManualChoice()
+    {
+        var synth = new FakeSynth();
+        using var server = new SubtitleServer(0);
+        var queued = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        await using var dubber = new Dubber(new FakeModel(synth), new FakeAudio(),
+            () => server, () => 8787, queued.Enqueue) { Output = DubbingOutput.Computer };
+        var notifications = 0;
+        dubber.CastChanged += _ => notifications++;
+        dubber.Speak([new SpokenLine("Hello.", "Merhaba.", "Mandy")]);
+        await WaitUntil(() => !queued.IsEmpty);
+
+        var edited = dubber.Cast.Copy();
+        edited.Assign(DubbingVoice.Female6, "Mandy");
+        dubber.Cast = edited;
+        while (queued.TryDequeue(out var action)) action();
+
+        Assert.Equal(0, notifications);
+        Assert.Equal(DubbingVoice.Female6, dubber.Cast.Assignments["MANDY"]);
+    }
+
+    [Fact]
     public async Task OldLinesAreDroppedWhenSpeechFallsBehind()
     {
         var synth = new FakeSynth();

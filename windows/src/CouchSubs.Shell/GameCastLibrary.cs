@@ -61,6 +61,7 @@ public static class GameCastLibrary
             throw new InvalidDataException("Yedek karakter listesi veya ses değerleri geçersiz.");
 
         var name = backup.Game;
+        if (GameTitleDetector.Detect(name) == "GTA 6") cast.ConsolidateMandyAliases();
         var current = string.Equals(settings.ActiveGame, name, StringComparison.OrdinalIgnoreCase);
         var present = current || settings.GameCasts.ContainsKey(name);
         if (present && !overwrite)
@@ -124,6 +125,8 @@ public static class GameCastLibrary
             FemaleNpcVoice = settings.Cast.FemaleNpcVoice,
             UnknownNpcVoice = settings.Cast.UnknownNpcVoice,
         };
+        if (GameTitleDetector.Detect(target) == "GTA 6" && next.ConsolidateMandyAliases())
+            saved[target] = next.Copy();
         return settings with { ActiveGame = target, Cast = next, GameCasts = saved };
     }
 

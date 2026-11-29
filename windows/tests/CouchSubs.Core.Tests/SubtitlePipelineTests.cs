@@ -222,6 +222,34 @@ public class SubtitlePipelineTests
     }
 
     [Fact]
+    public async Task StoreObjectivesStayOutOfTheDialogueWithAClerkSpeaking()
+    {
+        var sender = new FakeSender();
+        var pipeline = new SubtitlePipeline(new FakeReader("Enter the store", "Talk to the clerk",
+            "Clerk: Welcome, welcome!", "Collect Brian's rent", "Find Brian’s rent",
+            "Stash the acid in Brian's lockup", "Clerk: Of course."), new DistinctTranslator(), sender)
+            { ShowInterfaceFallback = false };
+        var spoken = new List<string>();
+        pipeline.SpeechReady += (lines, _) => spoken.AddRange(lines.Select(line => line.English));
+        await Run(pipeline, 7);
+
+        Assert.Equal(2, sender.Sent.Count);
+        Assert.Equal(["Welcome, welcome!", "Of course."], spoken);
+    }
+
+    [Fact]
+    public async Task MandyAliasesAreReadAsOneNamedSpeaker()
+    {
+        var pipeline = new SubtitlePipeline(new FakeReader("MandV: Are you all right?",
+            "Mäh'dy•• Are you all right?", "Mapdy: Of course."), new DistinctTranslator(), new FakeSender());
+        var speakers = new List<string?>();
+        pipeline.SpeechReady += (lines, _) => speakers.AddRange(lines.Select(line => line.Speaker));
+
+        await Run(pipeline, 3);
+        Assert.Equal(["Mandy", "Mandy"], speakers);
+    }
+
+    [Fact]
     public async Task ShirleyOcrCorrectionsAndNoiseKeepTheFirstDubEligible()
     {
         const string body = "I knew you had a soft spot for me, I knew it!";

@@ -125,6 +125,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         console = store.Load<RegisteredConsole>(StoreKeys.Console);
         tv = store.Load<LgTv>(StoreKeys.Tv);
         settings = settingsStore.Load();
+        if (GameTitleDetector.Detect(settings.Dubbing.ActiveGame) == "GTA 6")
+        {
+            var cast = settings.Dubbing.Cast.Copy();
+            if (cast.ConsolidateMandyAliases())
+            {
+                settings = settings with { Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast }) };
+                settingsStore.Save(settings);
+            }
+        }
         var ready = settings.Source == GameSource.Pc || accountId is not null && console is not null && tv is not null && store.Load<string>(StoreKeys.TvKey) is not null;
         step = ready ? OnboardingStep.Done : OnboardingStep.Welcome;
         server.ClientsChanged += OnClientsChanged;
@@ -2175,7 +2184,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public void RemoveCharacter(string name)
     {
-        var cast = settings.Dubbing.Cast.Copy();
+        var cast = ActiveVoiceCast(settings.Dubbing);
         cast.Remove(name);
         services.SpeakerDetector?.ForgetSpeaker(name);
         Settings = settings with { Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast }) };

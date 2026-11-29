@@ -199,7 +199,12 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
     public bool ExpressiveSafety { get; set; } = false;
     public bool FinishCurrentLine { get; init; }
     public DubbingEngine Engine { get; set; } = DubbingEngine.Natural;
-    public VoiceCast Cast { get; set; } = new();
+    private VoiceCast cast = new();
+    public VoiceCast Cast
+    {
+        get { lock (gate) return cast; }
+        set { lock (gate) cast = value; }
+    }
     public DubbingOutput Output { get; set; } = DubbingOutput.Tv;
     /// <summary>Yeni bir karaktere ses verildi; ayarlara kaydedilir (arayüz iş parçacığında).</summary>
     public event Action<VoiceCast>? CastChanged;
@@ -477,14 +482,25 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         }
         else
         {
+            VoiceCast active;
             bool assigned;
-            VoiceCast? copy = null;
             lock (gate)
             {
-                voice = Cast.VoiceFor(line, out assigned);
-                if (assigned) copy = Cast.Copy();
+                active = cast;
+                voice = active.VoiceFor(line, out assigned);
             }
-            if (copy is not null) post(() => CastChanged?.Invoke(copy));
+            if (assigned) post(() =>
+            {
+                VoiceCast copy;
+                lock (gate)
+                {
+                    // A manual edit or profile switch may have replaced the cast
+                    // while this notification was queued for the UI.
+                    if (!ReferenceEquals(cast, active)) return;
+                    copy = active.Copy();
+                }
+                CastChanged?.Invoke(copy);
+            });
         }
         // Windows' built-in synthesizer cannot interpret pocket-tts [emotion] tags.
         // Text-only analysis is intentionally inexpensive and never blocks OCR or audio capture.

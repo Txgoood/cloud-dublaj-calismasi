@@ -25,6 +25,21 @@ public class ScreenTranslationTests
     }
 
     [Fact]
+    public async Task NearbyUnlistedLabelsAreShownOnceButDistantLabelsAreKept()
+    {
+        var first = Line("Cinematic Exit", .88, .902, .97, .018);
+        var shifted = Line("Cinematic Exit", .882, .925, .97, .018);
+        var separate = Line("Cinematic Exit", .88, .78, .97, .018);
+        var items = await ScreenTranslation.TranslateOverlayAsync(Image,
+            new LinesReader(new Reading([first, shifted, separate])),
+            new FakeTranslator(), englishToTurkish: true);
+
+        Assert.Equal(2, items.Count);
+        Assert.Contains(items, item => item.Box == separate.Box);
+        Assert.Contains(items, item => item.Box == first.Box);
+    }
+
+    [Fact]
     public async Task NearbyMenuDuplicatesAndMapButtonOcrNoiseAreConsolidated()
     {
         var label = Line("Set Destination", .87, .887, .951, .012);

@@ -5,7 +5,7 @@ namespace CouchSubs.Core.Dubbing;
 
 internal static partial class DialogueOcr
 {
-    [GeneratedRegex(@"^[\s.'’""•\-–—]*(?:(?:E|V)\s+)?(?<name>Jason|Jasen|Lucia|Andrew|Aypdrew|Amdrew|Afygrew|gAndrew|Shirley|Shifley|Snirley|Shi[?i]ley|Locals?|Worker|Staff Member)\s*(?::|[•.]\s*[•.])\s*(?<body>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[\s.'’""•\-–—]*(?:(?:E|V)\s+)?(?<name>Jason|Jasen|Lucia|Andrew|Aypdrew|Amdrew|Afygrew|gAndrew|Shirley|Shifley|Snirley|Shi[?i]ley|Mand[yv]|Mapdy|Mäh['’]dy|Måödy|Locals?|Worker|Staff Member)\s*(?::|[•.]\s*[•.])\s*(?<body>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KnownLabel();
 
     [GeneratedRegex(@"^Localr\s+(?=\p{Lu})", RegexOptions.CultureInvariant)]
@@ -22,7 +22,7 @@ internal static partial class DialogueOcr
             "aypdrew" or "amdrew" or "afygrew" or "gandrew" => "Andrew",
             "jasen" => "Jason",
             "shirley" or "shifley" or "snirley" or "shi?ley" or "shiiley" => "Shirley",
-            _ => name
+            _ => VoiceCast.IsMandyAlias(name) || name.Equals("Mandy", StringComparison.OrdinalIgnoreCase) ? "Mandy" : name
         };
         var body = match.Groups["body"].Value;
         if (body.Length > 1 && body[0] == '.' && char.IsUpper(body[1])) body = body[1..];

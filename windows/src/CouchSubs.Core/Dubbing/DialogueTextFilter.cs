@@ -20,13 +20,16 @@ internal static partial class DialogueTextFilter
     [GeneratedRegex(@"^\s*(?:Press|Hold|Tap)\s+(?:[A-Z0-9]|Esc|Enter|Space|Tab|F\d{1,2}|@|[○×△□])\s+to\s+\S")]
     private static partial Regex InputCommand();
 
+    [GeneratedRegex(@"^(?:enter (?:the )?(?:store|shop)|(?:talk|speak) to (?:the )?(?:clerk|shopkeeper)|(?:collect|find|get|pick up) brian s rent|(?:collect|get|pick up) (?:the )?acid|stash (?:the )?acid (?:in|at) brian s (?:lockup|locked room)|select brian s lockup|(?:use (?:the )?)?phone to (?:view|see|show) nearby locations)$")]
+    private static partial Regex GameplayObjective();
+
     public static bool IsInterface(string raw)
     {
         if (ButtonPrompts.IsPrompt(raw) || InputCommand().IsMatch(raw)) return true;
         var text = TextMatch.Normalize(raw);
         if (text.StartsWith("objective ") || text.StartsWith("mission objective ") ||
             ReturnObjective().IsMatch(raw.Trim()) || CollectObjective().IsMatch(raw.Trim()) ||
-            ScreenTranslation.IsGameInterfaceText(raw)) return true;
+            ScreenTranslation.IsGameInterfaceText(raw) || GameplayObjective().IsMatch(text)) return true;
         // Prose dialogue can start with an imperative or carry a speaker label.
         if (SubtitleStabilizer.EndsSentence(raw) || SpeakerPrefix().IsMatch(raw)) return false;
         // The icon can disappear or become letters. Recognize the action text as well.

@@ -82,6 +82,15 @@ public static class ScreenTranslation
             ["leave when ready"] = "Hazır olduğunda ayrıl",
             ["return to andrew"] = "Andrew’a geri dön",
             ["collect"] = "Topla",
+            ["enter the store"] = "Dükkâna gir",
+            ["enter the shop"] = "Dükkâna gir",
+            ["talk to the clerk"] = "Tezgahtarla konuş",
+            ["find brian's rent"] = "Brian’ın kirasını bul",
+            ["collect brian's rent"] = "Brian’ın kirasını topla",
+            ["collect the acid"] = "Asidi topla",
+            ["stash the acid in brian's lockup"] = "Asidi Brian’ın deposuna sakla",
+            ["use plunger"] = "Pompayı kullan",
+            ["use the plunger"] = "Pompayı kullan",
             ["map"] = "Harita",
             ["game"] = "Oyun",
             ["store"] = "Mağaza",
@@ -173,12 +182,13 @@ public static class ScreenTranslation
             SameOverlayPosition(old.Box, item.Box) || IsShiftedReading(old, item)))];
     }
 
-    private static bool IsShiftedReading(Item old, Item current, bool knownLabelOnly = false)
+    private static bool IsShiftedReading(Item old, Item current, bool sameScan = false)
     {
         var a = old.Box;
         var b = current.Box;
         var lineHeight = Math.Max(old.LineHeight, current.LineHeight);
         var overlap = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+        var offset = Math.Abs((a.Top + a.Bottom - b.Top - b.Bottom) / 2);
         if (Math.Abs(a.Left - b.Left) > Math.Max(.008, lineHeight * .65) ||
             Math.Abs((a.Top + a.Bottom) - (b.Top + b.Bottom)) > Math.Max(.075, lineHeight * 4) ||
             overlap < Math.Min(a.Right - a.Left, b.Right - b.Left) * .75) return false;
@@ -186,8 +196,11 @@ public static class ScreenTranslation
         var currentKey = MenuChoiceKey(current.Source);
         if (string.Equals(oldKey, currentKey, StringComparison.OrdinalIgnoreCase) &&
             (TurkishGameLabels.ContainsKey(currentKey) || TurkishMenuLabels.ContainsKey(currentKey))) return true;
-        return !knownLabelOnly && (TextMatch.Normalize(old.Source) == TextMatch.Normalize(current.Source) ||
-            TextMatch.Normalize(old.Translation) == TextMatch.Normalize(current.Translation));
+        // Within one OCR pass, two separate UI rows can legitimately share a label.
+        // For other labels only collapse tightly aligned copies, within about one text height.
+        return (!sameScan || offset <= Math.Max(.026, lineHeight * 1.15)) &&
+            (TextMatch.Normalize(old.Source) == TextMatch.Normalize(current.Source) ||
+             TextMatch.Normalize(old.Translation) == TextMatch.Normalize(current.Translation));
     }
 
     public static async Task<IReadOnlyList<Item>> TranslateOverlayAsync(
@@ -244,7 +257,7 @@ public static class ScreenTranslation
             if (target.Length == 0 || TextMatch.Normalize(group.Text) == TextMatch.Normalize(target))
                 return false;
             var candidate = new Item(group.Text, target, group.Box, group.Height);
-            if (items.Any(item => IsShiftedReading(item, candidate, knownLabelOnly: true) ||
+            if (items.Any(item => IsShiftedReading(item, candidate, sameScan: true) ||
                 SameOverlayPosition(item.Box, group.Box) &&
                 TextMatch.Normalize(item.Translation) == TextMatch.Normalize(target))) return false;
             items.Add(candidate with { Paint = PaintFor(frame, new TextLine(group.Text, group.Box)) });
@@ -256,7 +269,8 @@ public static class ScreenTranslation
             if (exclude is null || line.IsControllerHint ||
                 !AmbientTextTranslation.IsDialogueRegion(line.Box!.Value, exclude)) return false;
             if (currentSubtitle is not null)
-                return IsActiveSubtitle(line, currentSubtitle()) || LooksLikeUnconfirmedDialogue(line);
+                return IsActiveSubtitle(line, currentSubtitle()) ||
+                    !DialogueTextFilter.IsInterface(line.Text) && LooksLikeUnconfirmedDialogue(line);
             return subtitle is null || IsSubtitleLine(line.Text, subtitle);
         }
 
