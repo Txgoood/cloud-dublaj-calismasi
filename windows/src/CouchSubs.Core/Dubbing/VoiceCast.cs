@@ -266,7 +266,7 @@ public static class NameGender
         "anna", "emma", "olivia", "sophia", "isabella", "mia", "amelia", "harper", "evelyn", "abigail", "emily", "ella",
         "elizabeth", "sofia", "avery", "scarlett", "grace", "chloe", "victoria", "lily", "hannah", "zoe", "nora", "sarah",
         "rachel", "rebecca", "laura", "julia", "maria", "kate", "katie", "lucy", "alice", "eve", "helen", "linda", "susan",
-        "karen", "nancy", "lisa", "betty", "margaret", "sandra", "kim", "mother", "mom", "mum", "queen", "princess", "lady",
+        "karen", "nancy", "lisa", "betty", "margaret", "sandra", "kim", "shirley", "mother", "mom", "mum", "queen", "princess", "lady",
         "girl", "woman", "sister", "aunt", "grandma", "witch", "goddess", "daughter", "wife",
     };
 

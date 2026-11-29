@@ -221,6 +221,45 @@ public class SubtitlePipelineTests
         Assert.Equal("Andrew: Ready to pick something?", pipeline.LastPair?.Source);
     }
 
+    [Fact]
+    public async Task ShirleyOcrCorrectionsAndNoiseKeepTheFirstDubEligible()
+    {
+        const string body = "I knew you had a soft spot for me, I knew it!";
+        var pipeline = new SubtitlePipeline(new FakeReader(
+            "Snirley: " + body, "spot formel", "just now", "- E Shirley: " + body,
+            "Shifley: " + body, "Shi?ley: " + body, "Jason: Maybe later."), new DistinctTranslator(), new FakeSender())
+            { ShowInterfaceFallback = false };
+        var speakers = new List<string?>();
+        var ready = new List<Func<bool>>();
+        pipeline.SpeechReady += (lines, canStart) =>
+        {
+            speakers.AddRange(lines.Select(line => line.Speaker));
+            ready.Add(canStart);
+        };
+
+        await Run(pipeline, 6);
+        Assert.Equal("Shirley", Assert.Single(speakers));
+        Assert.True(Assert.Single(ready)());
+        await Run(pipeline, 1);
+        Assert.Equal(["Shirley", "Jason"], speakers);
+        Assert.False(ready[0]());
+    }
+
+    [Fact]
+    public async Task GarageDescriptionAndPickupStayInTheScreenLayer()
+    {
+        var reading = new Reading([
+            new TextLine("To reduce recognizability.", new TextBox(.02, .81, .30, .84)),
+            new TextLine("Collect", new TextBox(.44, .90, .56, .93)),
+        ]);
+        var sender = new FakeSender();
+        var pipeline = new SubtitlePipeline(new LinesReader(reading), new DistinctTranslator(), sender)
+            { ShowInterfaceFallback = false };
+        pipeline.SpeechReady += (_, _) => throw new InvalidOperationException("Interface text reached dubbing.");
+        await Run(pipeline, 3);
+        Assert.Empty(sender.Sent);
+    }
+
     [Theory]
     [InlineData(0.38, 0.62, true)]
     [InlineData(0.04, 0.28, false)]

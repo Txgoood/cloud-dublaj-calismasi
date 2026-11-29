@@ -96,7 +96,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         var cleaned = new Reading(cleanRead.Lines.Select(line => line with { Text = DialogueOcr.CleanLabel(line.Text) }));
         // Prefer a real subtitle when gameplay instructions share the crop.
         // An isolated instruction may still be shown visually.
-        var dialogue = new Reading(cleaned.Lines.Where(line => !DialogueTextFilter.IsInterface(line.Text))).SubtitleBlock(area);
+        var dialogue = new Reading(cleaned.Lines.Where(line => !DialogueTextFilter.IsInterface(line.Text) &&
+            (ShowInterfaceFallback || !DialogueTextFilter.IsPositionedInterface(line, area)))).SubtitleBlock(area);
 
         lock (gate)
         {
@@ -108,14 +109,21 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 ? new TextLine(dialogue.Text, position)
                 : null);
             var observed = TextMatch.Normalize(dialogue.Text);
-            var speechEligible = DialogueTextFilter.CanSpeak(dialogue.Text, detected,
-                TextMatch.IsSimilar(observed, previousSpeechReading));
+            var seenAgain = TextMatch.IsSimilar(observed, previousSpeechReading);
+            var speechEligible = DialogueTextFilter.CanSpeak(dialogue.Text, detected, seenAgain);
             previousSpeechReading = observed;
             var now = Environment.TickCount64;
-            sourceMissingSince = speechEligible ? null : sourceMissingSince ?? now;
-            var alreadyDispatched = speechEligible && now - lastDispatchedSpeechSeen <= ReadingTime(lastDispatchedSpeech) &&
+            var recentSpeech = lastDispatchedSpeech.Length > 0 &&
+                now - lastDispatchedSpeechSeen <= ReadingTime(lastDispatchedSpeech);
+            var alreadyDispatched = speechEligible && recentSpeech &&
                 DialogueOcr.IsSameTurn(lastDispatchedSpeech, dialogue.Text);
             if (alreadyDispatched) lastDispatchedSpeechSeen = now;
+            if (!ShowInterfaceFallback && recentSpeech && !alreadyDispatched && observed.Length > 0 &&
+                DialogueOcr.IsNamedTurn(lastDispatchedSpeech) && !DialogueOcr.IsNamedTurn(dialogue.Text) &&
+                (DialogueOcr.IsUnlabelledFragment(dialogue.Text, lastDispatchedSpeech) ||
+                 !seenAgain && !SubtitleStabilizer.EndsSentence(dialogue.Text)))
+                return;
+            sourceMissingSince = speechEligible ? null : sourceMissingSince ?? now;
             var action = stabilizer.Feed(reading.Text);
             switch (action.Kind)
             {

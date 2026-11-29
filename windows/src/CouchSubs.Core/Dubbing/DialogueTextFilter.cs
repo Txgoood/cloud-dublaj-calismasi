@@ -14,6 +14,9 @@ internal static partial class DialogueTextFilter
     [GeneratedRegex(@"^Return to(?: [\p{Lu}][\p{L}'’-]*(?: [\p{Lu}][\p{L}'’-]*){0,2})?[.。]?$")]
     private static partial Regex ReturnObjective();
 
+    [GeneratedRegex(@"^Collect for [\p{Lu}][\p{L}'’-]*(?: [\p{Lu}][\p{L}'’-]*)?$")]
+    private static partial Regex CollectObjective();
+
     [GeneratedRegex(@"^\s*(?:Press|Hold|Tap)\s+(?:[A-Z0-9]|Esc|Enter|Space|Tab|F\d{1,2}|@|[○×△□])\s+to\s+\S")]
     private static partial Regex InputCommand();
 
@@ -22,11 +25,20 @@ internal static partial class DialogueTextFilter
         if (ButtonPrompts.IsPrompt(raw) || InputCommand().IsMatch(raw)) return true;
         var text = TextMatch.Normalize(raw);
         if (text.StartsWith("objective ") || text.StartsWith("mission objective ") ||
-            ReturnObjective().IsMatch(raw.Trim()) || ScreenTranslation.IsGameInterfaceText(raw)) return true;
+            ReturnObjective().IsMatch(raw.Trim()) || CollectObjective().IsMatch(raw.Trim()) ||
+            ScreenTranslation.IsGameInterfaceText(raw)) return true;
         // Prose dialogue can start with an imperative or carry a speaker label.
         if (SubtitleStabilizer.EndsSentence(raw) || SpeakerPrefix().IsMatch(raw)) return false;
         // The icon can disappear or become letters. Recognize the action text as well.
         return InterfaceCommand().IsMatch(text);
+    }
+
+    public static bool IsPositionedInterface(TextLine line, TextBox area)
+    {
+        if (line.Box is not { } relative || SpeakerPrefix().IsMatch(line.Text) || DialogueOcr.IsNamedTurn(line.Text))
+            return false;
+        var box = relative.PlacedIn(area);
+        return box.Right < .36 || box.Left > .64;
     }
 
     public static bool CanSpeak(string text, TextBox? box, bool seenAgain)

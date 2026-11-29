@@ -25,6 +25,25 @@ public class ScreenTranslationTests
     }
 
     [Fact]
+    public async Task NearbyMenuDuplicatesAndMapButtonOcrNoiseAreConsolidated()
+    {
+        var label = Line("Set Destination", .87, .887, .951, .012);
+        var icon = Line("o", .952, .886, .968, .015);
+        var reading = new Reading([
+            Line("Store", .047, .354, .13, .014), Line("Store", .044, .386, .13, .014),
+            Line("Store", .67, .386, .76, .014),
+            Line("Set Destination o", .87, .886, .968, .015) with
+                { Words = [Line("Set", .87, .887, .891, .012), Line("Destination", .897, .887, .951, .012), icon] },
+            Line("Set Destination e", .872, .903, .96, .013)
+        ]);
+        var items = await ScreenTranslation.TranslateOverlayAsync(Image, new LinesReader(reading),
+            new FakeTranslator(), englishToTurkish: true);
+
+        Assert.Equal(2, items.Count(item => item.Translation == "Mağaza"));
+        Assert.Equal(label.Box, Assert.Single(items.Where(item => item.Translation == "Hedefi belirle")).Box);
+    }
+
+    [Fact]
     public async Task GameLabelsKeepNamesAndDoNotCoverChangingAmounts()
     {
         var action = Line("WITHDRAW", .72, .91, .80);

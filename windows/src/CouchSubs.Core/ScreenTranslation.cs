@@ -81,11 +81,36 @@ public static class ScreenTranslation
             ["gear up"] = "Hazırlan",
             ["leave when ready"] = "Hazır olduğunda ayrıl",
             ["return to andrew"] = "Andrew’a geri dön",
+            ["collect"] = "Topla",
+            ["map"] = "Harita",
+            ["game"] = "Oyun",
+            ["store"] = "Mağaza",
+            ["help"] = "Yardım",
+            ["settings"] = "Ayarlar",
+            ["save game"] = "Oyunu kaydet",
+            ["load game"] = "Oyunu yükle",
+            ["new game"] = "Yeni oyun",
+            ["2d view"] = "2D görünüm",
+            ["add marker"] = "İşaretleyici ekle",
+            ["set destination"] = "Hedefi belirle",
+            ["clear destination"] = "Hedefi kaldır",
         };
 
     internal static bool IsGameInterfaceText(string text) =>
-        TurkishGameLabels.ContainsKey(text.Trim()) ||
+        TurkishGameLabels.ContainsKey(MenuChoiceKey(text)) ||
         TrimCurrencySuffix(text) is not null;
+
+    private static string MenuChoiceKey(string source)
+    {
+        var key = source.Trim().Replace('’', '\'');
+        if (key.EndsWith(" o", StringComparison.OrdinalIgnoreCase) || key.EndsWith(" e", StringComparison.OrdinalIgnoreCase))
+        {
+            var withoutIcon = key[..^2].TrimEnd();
+            if (TurkishGameLabels.ContainsKey(withoutIcon) || TurkishMenuLabels.ContainsKey(withoutIcon))
+                return withoutIcon;
+        }
+        return key;
+    }
 
     public static bool SameScreen(Frame first, Frame second)
     {
@@ -148,17 +173,21 @@ public static class ScreenTranslation
             SameOverlayPosition(old.Box, item.Box) || IsShiftedReading(old, item)))];
     }
 
-    private static bool IsShiftedReading(Item old, Item current)
+    private static bool IsShiftedReading(Item old, Item current, bool knownLabelOnly = false)
     {
         var a = old.Box;
         var b = current.Box;
         var lineHeight = Math.Max(old.LineHeight, current.LineHeight);
         var overlap = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
-        if (Math.Abs(a.Left - b.Left) > lineHeight * .65 ||
-            Math.Abs((a.Top + a.Bottom) - (b.Top + b.Bottom)) > lineHeight * 4 ||
+        if (Math.Abs(a.Left - b.Left) > Math.Max(.008, lineHeight * .65) ||
+            Math.Abs((a.Top + a.Bottom) - (b.Top + b.Bottom)) > Math.Max(.075, lineHeight * 4) ||
             overlap < Math.Min(a.Right - a.Left, b.Right - b.Left) * .75) return false;
-        return TextMatch.Normalize(old.Source) == TextMatch.Normalize(current.Source) ||
-            TextMatch.Normalize(old.Translation) == TextMatch.Normalize(current.Translation);
+        var oldKey = MenuChoiceKey(old.Source);
+        var currentKey = MenuChoiceKey(current.Source);
+        if (string.Equals(oldKey, currentKey, StringComparison.OrdinalIgnoreCase) &&
+            (TurkishGameLabels.ContainsKey(currentKey) || TurkishMenuLabels.ContainsKey(currentKey))) return true;
+        return !knownLabelOnly && (TextMatch.Normalize(old.Source) == TextMatch.Normalize(current.Source) ||
+            TextMatch.Normalize(old.Translation) == TextMatch.Normalize(current.Translation));
     }
 
     public static async Task<IReadOnlyList<Item>> TranslateOverlayAsync(
@@ -179,15 +208,16 @@ public static class ScreenTranslation
             cancellationToken.ThrowIfCancellationRequested();
             if (isCurrent?.Invoke() == false) return items;
             if (!CanShow(group.Text, group.Box)) continue;
-            if (englishToTurkish && TurkishGameLabels.TryGetValue(group.Text.Replace('’', '\''), out var gameLabel))
+            var key = MenuChoiceKey(group.Text);
+            if (englishToTurkish && TurkishGameLabels.TryGetValue(key, out var gameLabel))
             {
                 if (translator.TryGetManualTranslation(group.Text, out var manual)) Add(group, manual);
-                else if (!string.Equals(gameLabel, group.Text, StringComparison.OrdinalIgnoreCase))
+                else if (!string.Equals(gameLabel, key, StringComparison.OrdinalIgnoreCase))
                     Add(group, IsUppercase(group.Text) ? gameLabel.ToUpper(System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) : gameLabel);
             }
             else if (translator.TryGetSavedTranslation(group.Text, out var saved))
                 Add(group, saved);
-            else if (englishToTurkish && TurkishMenuLabels.TryGetValue(group.Text, out var label))
+            else if (englishToTurkish && TurkishMenuLabels.TryGetValue(key, out var label))
                 Add(group, IsUppercase(group.Text) ? label.ToUpper(System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) : label);
             else
                 pending.Add(group);
@@ -213,10 +243,11 @@ public static class ScreenTranslation
         {
             if (target.Length == 0 || TextMatch.Normalize(group.Text) == TextMatch.Normalize(target))
                 return false;
-            if (items.Any(item => SameOverlayPosition(item.Box, group.Box) &&
+            var candidate = new Item(group.Text, target, group.Box, group.Height);
+            if (items.Any(item => IsShiftedReading(item, candidate, knownLabelOnly: true) ||
+                SameOverlayPosition(item.Box, group.Box) &&
                 TextMatch.Normalize(item.Translation) == TextMatch.Normalize(target))) return false;
-            items.Add(new Item(group.Text, target, group.Box, group.Height)
-                { Paint = PaintFor(frame, new TextLine(group.Text, group.Box)) });
+            items.Add(candidate with { Paint = PaintFor(frame, new TextLine(group.Text, group.Box)) });
             return true;
         }
 
@@ -314,7 +345,7 @@ public static class ScreenTranslation
 
     internal static IEnumerable<TextLine> OverlayLines(Reading reading, bool englishToTurkish = false)
     {
-        foreach (var raw in reading.Lines.OrderBy(line => line.Box?.Top))
+        foreach (var raw in reading.Lines.Select(KeepMenuIconVisible).OrderBy(line => line.Box?.Top))
         foreach (var line in englishToTurkish && TrimCurrencySuffix(raw.Text) is { } action
             ? CurrencyLabel(raw, action) : SplitColumns(raw))
         {
@@ -348,6 +379,17 @@ public static class ScreenTranslation
                 if (startsAction) part.Add(words[i]);
             }
         }
+    }
+
+    private static TextLine KeepMenuIconVisible(TextLine line)
+    {
+        if (line.Words.Count < 2 || line.Words[^1].Text.Trim().ToUpperInvariant() is not ("O" or "E"))
+            return line;
+        var key = MenuChoiceKey(line.Text);
+        if (key.Length >= line.Text.Trim().Length || line.Words.Any(word => word.Box is null)) return line;
+        var words = line.Words.Take(line.Words.Count - 1).ToArray();
+        return new TextLine(key, words.Select(word => word.Box!.Value).Aggregate((a, b) => a.Union(b)))
+            { Words = words, IsControllerHint = true };
     }
 
     private static string? TrimCurrencySuffix(string text)

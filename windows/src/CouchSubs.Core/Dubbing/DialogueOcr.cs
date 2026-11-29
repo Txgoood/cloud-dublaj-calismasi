@@ -5,7 +5,7 @@ namespace CouchSubs.Core.Dubbing;
 
 internal static partial class DialogueOcr
 {
-    [GeneratedRegex(@"^[\s.'’""•]*(?<name>Jason|Jasen|Lucia|Andrew|Aypdrew|Amdrew|Afygrew|gAndrew|Locals?|Worker|Staff Member)\s*(?::|[•.]\s*[•.])\s*(?<body>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[\s.'’""•\-–—]*(?:(?:E|V)\s+)?(?<name>Jason|Jasen|Lucia|Andrew|Aypdrew|Amdrew|Afygrew|gAndrew|Shirley|Shifley|Snirley|Shi[?i]ley|Locals?|Worker|Staff Member)\s*(?::|[•.]\s*[•.])\s*(?<body>\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KnownLabel();
 
     [GeneratedRegex(@"^Localr\s+(?=\p{Lu})", RegexOptions.CultureInvariant)]
@@ -21,6 +21,7 @@ internal static partial class DialogueOcr
         {
             "aypdrew" or "amdrew" or "afygrew" or "gandrew" => "Andrew",
             "jasen" => "Jason",
+            "shirley" or "shifley" or "snirley" or "shi?ley" or "shiiley" => "Shirley",
             _ => name
         };
         var body = match.Groups["body"].Value;
@@ -35,12 +36,21 @@ internal static partial class DialogueOcr
     {
         if (first.Length == 0) return false;
         if (first == second) return true;
-        if (first.Contains('\n') || second.Contains('\n')) return false;
+        if (first.Contains('\n') && first.Split('\n').Skip(1).Any(IsNamedTurn) ||
+            second.Contains('\n') && second.Split('\n').Skip(1).Any(IsNamedTurn)) return false;
         var (firstName, firstBody) = SplitTurn(first);
         var (secondName, secondBody) = SplitTurn(second);
         if (firstName.Length > 0 && secondName.Length > 0 && firstName != secondName) return false;
         return firstBody == secondBody && firstBody.Length > 0 ||
             Math.Min(firstBody.Length, secondBody.Length) >= 14 && TextMatch.IsSimilar(firstBody, secondBody, .9);
+    }
+
+    public static bool IsUnlabelledFragment(string line, string earlier)
+    {
+        var (name, fragment) = SplitTurn(line);
+        if (name.Length > 0 || fragment.Length < 7 || !fragment.Contains(' ')) return false;
+        var (_, body) = SplitTurn(earlier);
+        return fragment.Length < body.Length && (" " + body + " ").Contains(" " + fragment + " ", StringComparison.Ordinal);
     }
 
     private static (string Name, string Body) SplitTurn(string line)
