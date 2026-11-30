@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.InteropServices;
 using Velopack;
 
 namespace CouchSubs.App;
 
 public static class Program
 {
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
+    private static void SuppressWorkerCrashDialogs()
+    {
+        const uint failCriticalErrors = 0x0001;
+        const uint noGpFaultErrorBox = 0x0002;
+        const uint noOpenFileErrorBox = 0x8000;
+        SetErrorMode(failCriticalErrors | noGpFaultErrorBox | noOpenFileErrorBox);
+    }
     /// <summary>
     /// Velopack kurulum, güncelleme ve kaldırma sırasında uygulamayı kısa süreli çağırır; bu kancalar WPF başlamadan
     /// işlenip çıkılır. Normal açılışta hiçbir şey yapmadan döner.
@@ -16,11 +27,13 @@ public static class Program
         var args = Environment.GetCommandLineArgs()[1..];
         if (args is ["--speaker-worker"])
         {
+            SuppressWorkerCrashDialogs();
             Environment.ExitCode = Services.IsolatedSpeakerWorker.Run();
             return;
         }
         if (args is ["--gta-speaker-reference", var action, var bank, var character, .. var waves])
         {
+            SuppressWorkerCrashDialogs();
             Environment.ExitCode = Services.GtaSpeakerReferenceImport.Run(action, character, waves, bank);
             return;
         }

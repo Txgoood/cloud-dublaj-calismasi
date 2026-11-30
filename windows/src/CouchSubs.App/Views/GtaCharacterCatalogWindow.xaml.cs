@@ -197,7 +197,11 @@ public partial class GtaCharacterCatalogWindow : Window
                 throw new InvalidOperationException("Ses işleme zaman aşımına uğradı.");
             }
             if (process.ExitCode != 0)
-                throw new InvalidOperationException((await error).Trim() is { Length: > 0 } details ? details : "Ses örneği işlenemedi.");
+            {
+                var details = (await error).Trim();
+                throw new InvalidOperationException(process.ExitCode == 2 && details.Length > 0 ? details :
+                    "Ses tanıma modeli çalıştırılamadı. CouchSubs açık kalacak.");
+            }
             using var payload = JsonDocument.Parse(await output);
             if (action == "test")
             {
