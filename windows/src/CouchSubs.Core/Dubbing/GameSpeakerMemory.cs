@@ -50,7 +50,7 @@ public sealed class GameSpeakerMemory(string directory)
         try
         {
             var snapshot = registry.Snapshot();
-            if (snapshot.Vectors.Count > 256) return false;
+            if (snapshot.Vectors.Count > HybridSpeakerRegistry.MaxEmbeddings) return false;
             Directory.CreateDirectory(directory);
             var path = FileFor(game);
             temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

@@ -29,6 +29,8 @@ public sealed class HybridSpeakerRegistry
     private float[]? pending;
     private int pendingCount;
     private int nextAnonymous = 1;
+    public const int MaxEmbeddings = 256;
+    public int Count => known.Count;
     private const float MatchThreshold = 0.83f;
     private const float MatchMargin = 0.06f;
     private const float NewSpeakerThreshold = 0.90f;
@@ -40,7 +42,8 @@ public sealed class HybridSpeakerRegistry
         {
             if (evidence.Recent && evidence.SpeechConfirmed &&
                 TryNormalize(evidence.VoiceEmbedding, out var namedVector) &&
-                evidence.EmbeddingQuality >= 0.8f)
+                evidence.EmbeddingQuality >= 0.8f &&
+                (known.ContainsKey(name) || known.Count < MaxEmbeddings))
                 known[name] = namedVector;
             pending = null;
             pendingCount = 0;
@@ -76,7 +79,7 @@ public sealed class HybridSpeakerRegistry
 
         // An ambiguous close match may be an existing character: never create a duplicate.
         if (best > 0.62f) return new SpeakerIdentityResult(null, SpeakerIdentitySource.Uncertain, 0);
-        if (evidence.EmbeddingQuality < NewSpeakerThreshold)
+        if (known.Count >= MaxEmbeddings || evidence.EmbeddingQuality < NewSpeakerThreshold)
             return new SpeakerIdentityResult(null, SpeakerIdentitySource.Uncertain, 0);
 
         if (pending is null || pending.Length != vector.Length || Dot(pending, vector) < MatchThreshold)
@@ -103,7 +106,7 @@ public sealed class HybridSpeakerRegistry
     /// <summary>Loads one game's embeddings; rejects malformed/unbounded data.</summary>
     public bool Restore(SpeakerMemorySnapshot snapshot)
     {
-        if (snapshot.Vectors is null || snapshot.Vectors.Count > 256 ||
+        if (snapshot.Vectors is null || snapshot.Vectors.Count > MaxEmbeddings ||
             snapshot.NextAnonymous is < 1 or > 1000000) return false;
         var validated = new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, vector) in snapshot.Vectors)

@@ -162,12 +162,12 @@ public class DubberTests
         var synth = new FakeSynth();
         var audio = new FakeAudio();
         using var server = new SubtitleServer(0);
-        VoiceCast? saved = null;
+        var saved = new System.Collections.Concurrent.ConcurrentDictionary<string, DubbingVoice>();
         var dubber = new Dubber(new FakeModel(synth), audio, () => server, () => 8787, action => action())
         {
             Output = DubbingOutput.Computer,
         };
-        dubber.CastChanged += cast => saved = cast;
+        dubber.VoiceAssigned += (name, voice) => saved[name] = voice;
         dubber.Speak([new SpokenLine("Get back!", "Geri çekil!", "KRATOS"), new SpokenLine("Okay.", "Tamam.", "Freya")]);
         await WaitUntil(() => audio.Played == 2);
 
@@ -175,8 +175,7 @@ public class DubberTests
         Assert.Equal("tamam.", synth.Calls[1].Text);
         Assert.StartsWith("http://127.0.0.1:8787/voices/male_", synth.Calls[0].Voice.AbsoluteUri);
         Assert.StartsWith("http://127.0.0.1:8787/voices/female_", synth.Calls[1].Voice.AbsoluteUri);
-        Assert.NotNull(saved);
-        Assert.Equal(2, saved!.Assignments.Count);
+        Assert.Equal(2, saved.Count);
         await dubber.DisposeAsync();
     }
 
@@ -189,7 +188,10 @@ public class DubberTests
         await using var dubber = new Dubber(new FakeModel(synth), new FakeAudio(),
             () => server, () => 8787, queued.Enqueue) { Output = DubbingOutput.Computer };
         var notifications = 0;
-        dubber.CastChanged += _ => notifications++;
+        dubber.VoiceAssigned += (name, voice) =>
+        {
+            if (dubber.Cast.TryApplyAutomaticVoice(name, voice, DateTimeOffset.UtcNow)) notifications++;
+        };
         dubber.Speak([new SpokenLine("Hello.", "Merhaba.", "Mandy")]);
         await WaitUntil(() => !queued.IsEmpty);
 
@@ -200,6 +202,30 @@ public class DubberTests
 
         Assert.Equal(0, notifications);
         Assert.Equal(DubbingVoice.Female6, dubber.Cast.Assignments["MANDY"]);
+    }
+
+    [Fact]
+    public async Task SwitchingGameDropsOldVoiceNotificationsAndWaitingLines()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var synth = new FakeSynth { Gate = release };
+        using var server = new SubtitleServer(0);
+        var queued = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        await using var dubber = new Dubber(new FakeModel(synth), new FakeAudio(),
+            () => server, () => 8787, queued.Enqueue) { Output = DubbingOutput.Computer };
+        var notifications = 0;
+        dubber.VoiceAssigned += (_, _) => notifications++;
+        dubber.Speak([new SpokenLine("First.", "Birinci.", "Old game"), new SpokenLine("Second.", "İkinci.", "Old NPC")]);
+        try
+        {
+            await WaitUntil(() => !queued.IsEmpty);
+            dubber.SwitchCast(new VoiceCast());
+            while (queued.TryDequeue(out var action)) action();
+            Assert.Equal(0, notifications);
+            Assert.Equal(0, dubber.Timing.PendingLines);
+            Assert.Empty(dubber.Cast.Assignments);
+        }
+        finally { release.TrySetResult(); }
     }
 
     [Fact]

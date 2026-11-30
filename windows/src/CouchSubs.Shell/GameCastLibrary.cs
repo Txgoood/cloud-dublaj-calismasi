@@ -37,6 +37,8 @@ public static class GameCastLibrary
     }
 
     /// <summary>Import a versioned JSON backup. Existing games are never replaced implicitly.</summary>
+    private static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 64;
+
     public static DubbingSettings ImportJson(DubbingSettings settings, string json, bool overwrite)
     {
         if (json.Length > 2_000_000) throw new InvalidDataException("Yedek dosyası çok büyük.");
@@ -52,7 +54,12 @@ public static class GameCastLibrary
 
         var cast = backup.Cast;
         if (cast.Assignments is null || cast.Groups is null ||
-            cast.Assignments.Count > 5000 || cast.Groups.Count > 5000 ||
+            cast.SuggestedNames is null || cast.Aliases is null || cast.RemovedNames is null ||
+            cast.AddedAt is null || cast.LastSpokenAt is null ||
+            cast.Aliases.Any(pair => !ValidName(pair.Key) || !ValidName(pair.Value) ||
+                cast.Assignments.ContainsKey(pair.Key) ||
+                !(cast.Assignments.ContainsKey(pair.Value) || cast.RemovedNames.Contains(pair.Value))) ||
+            cast.RemovedNames.Any(name => !ValidName(name) || cast.Assignments.ContainsKey(name)) ||
             !Enum.IsDefined(cast.Narrator) || !Enum.IsDefined(cast.Partner) ||
             cast.Assignments.Any(pair => string.IsNullOrWhiteSpace(pair.Key) ||
                 pair.Key.Length > 64 || !Enum.IsDefined(pair.Value)) ||
@@ -71,9 +78,13 @@ public static class GameCastLibrary
         {
             [name] = cast.Copy()
         };
-        if (current)
-            return settings with { Cast = cast.Copy(), GameCasts = copies };
-        return settings with { GameCasts = copies };
+        return settings with
+        {
+            Cast = current ? cast.Copy() : settings.Cast,
+            GameCasts = copies,
+            DeletedGameLibraries = settings.DeletedGameLibraries
+                .Where(game => !string.Equals(game, name, StringComparison.OrdinalIgnoreCase)).ToArray()
+        };
     }
 
     /// <summary>Delete one game's mapping, never delete global voices or translation models.</summary>
@@ -88,6 +99,7 @@ public static class GameCastLibrary
 
         var copies = new Dictionary<string, VoiceCast>(settings.GameCasts, StringComparer.OrdinalIgnoreCase);
         copies.Remove(game);
+        settings = settings with { DeletedGameLibraries = [.. settings.DeletedGameLibraries, game] };
         if (!active) return settings with { GameCasts = copies };
 
         var fallback = copies.TryGetValue(DefaultGame, out var generic)

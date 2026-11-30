@@ -66,6 +66,7 @@ internal static class IsolatedSpeakerWorker
                 }
                 if (packet.ForgetGame)
                 {
+                    count = 0;
                     registry.Reset();
                     memory.Delete(activeGame);
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
@@ -73,6 +74,7 @@ internal static class IsolatedSpeakerWorker
                 }
                 if (packet.RenameFrom is not null && packet.RenameTo is not null)
                 {
+                    count = 0;
                     if (registry.Rename(packet.RenameFrom, packet.RenameTo))
                         memory.Save(activeGame, registry);
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
@@ -80,6 +82,7 @@ internal static class IsolatedSpeakerWorker
                 }
                 if (packet.ForgetSpeaker is not null)
                 {
+                    count = 0;
                     if (registry.Forget(packet.ForgetSpeaker))
                         memory.Save(activeGame, registry);
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
@@ -102,7 +105,7 @@ internal static class IsolatedSpeakerWorker
                 Buffer.BlockCopy(bytes, 0, data, 0, bytes.Length);
                 var frames = data.Length / packet.Channels;
                 var stride = packet.Rate / 16000;
-                string? name = null;
+                SpeakerIdentityResult? identity = null;
                 for (var frame = 0; frame < frames; frame += stride)
                 {
                     var sum = 0f;
@@ -123,15 +126,15 @@ internal static class IsolatedSpeakerWorker
                     if (extractor.IsReady(stream))
                     {
                         var vector = extractor.Compute(stream);
-                        var before = registry.Snapshot().Vectors.Count;
+                        var before = registry.Count;
                         var result = registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
-                        name = result.Name;
-                        if (registry.Snapshot().Vectors.Count != before)
+                        identity = result;
+                        if (registry.Count != before)
                             memory.Save(activeGame, registry);
                     }
                     count = 0;
                 }
-                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = name });
+                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence });
             }
             return 0;
         }

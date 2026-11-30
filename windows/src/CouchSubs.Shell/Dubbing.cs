@@ -68,6 +68,7 @@ public sealed record DubbingSettings
     public VoiceCast Cast { get; init; } = new();
     /// <summary>Karakterler oyun adına göre ayrılır, oyun başına sınırsız giriş saklanabilir.</summary>
     public string ActiveGame { get; init; } = "Genel";
+    public string[] DeletedGameLibraries { get; init; } = [];
     public Dictionary<string, VoiceCast> GameCasts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -200,14 +201,25 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
     public bool FinishCurrentLine { get; init; }
     public DubbingEngine Engine { get; set; } = DubbingEngine.Natural;
     private VoiceCast cast = new();
+    private int castScope;
     public VoiceCast Cast
     {
         get { lock (gate) return cast; }
         set { lock (gate) cast = value; }
     }
+    public void SwitchCast(VoiceCast next)
+    {
+        Stop();
+        lock (gate)
+        {
+            castScope++;
+            cast = next;
+        }
+    }
+
     public DubbingOutput Output { get; set; } = DubbingOutput.Tv;
     /// <summary>Yeni bir karaktere ses verildi; ayarlara kaydedilir (arayüz iş parçacığında).</summary>
-    public event Action<VoiceCast>? CastChanged;
+    public event Action<string, DubbingVoice>? VoiceAssigned;
     public event Action<string>? Failed;
 
     /// <summary>Model yüklenir, ilk cümle beklemesin.</summary>
@@ -467,41 +479,25 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         long submittedMs;
         Func<bool>? canStart;
         CancellationTokenSource operationCancellation;
+        DubbingVoice voice;
+        bool assigned = false;
+        int scope;
         lock (gate)
         {
-            // Geç başlayan eski döngü yeni altyazının cümlesini alıp atmasın.
+            // Keep dequeue and voice selection in the same profile and generation.
             if (disposed || queue.Count == 0 || number != generation) return null;
             (line, preview, submittedMs, canStart) = queue.Dequeue();
             operationCancellation = new CancellationTokenSource();
             activeLineCancellation = operationCancellation;
+            scope = castScope;
+            voice = preview ?? cast.VoiceFor(line, out assigned);
         }
-        DubbingVoice voice;
-        if (preview is { } chosen)
+        if (assigned && line.Speaker is { } speaker) post(() =>
         {
-            voice = chosen;
-        }
-        else
-        {
-            VoiceCast active;
-            bool assigned;
             lock (gate)
-            {
-                active = cast;
-                voice = active.VoiceFor(line, out assigned);
-            }
-            if (assigned) post(() =>
-            {
-                VoiceCast copy;
-                lock (gate)
-                {
-                    // A manual edit or profile switch may have replaced the cast
-                    // while this notification was queued for the UI.
-                    if (!ReferenceEquals(cast, active)) return;
-                    copy = active.Copy();
-                }
-                CastChanged?.Invoke(copy);
-            });
-        }
+                if (disposed || scope != castScope) return;
+            VoiceAssigned?.Invoke(speaker, voice);
+        });
         // Windows' built-in synthesizer cannot interpret pocket-tts [emotion] tags.
         // Text-only analysis is intentionally inexpensive and never blocks OCR or audio capture.
         // Mixed game audio must never invent anger from loud explosions or music.

@@ -69,6 +69,10 @@ public sealed class VoiceCast
     public Dictionary<string, CharacterGroup> Groups { get; init; } = new(StringComparer.Ordinal);
     /// <summary>Unconfirmed names heard in dialogue (NOT a mapping to whoever is speaking).</summary>
     public Dictionary<string, int> SuggestedNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Aliases { get; init; } = new(StringComparer.Ordinal);
+    public HashSet<string> RemovedNames { get; init; } = new(StringComparer.Ordinal);
+    public Dictionary<string, DateTimeOffset> AddedAt { get; init; } = new(StringComparer.Ordinal);
+    public Dictionary<string, DateTimeOffset> LastSpokenAt { get; init; } = new(StringComparer.Ordinal);
     public DubbingVoice Narrator { get; set; } = DubbingVoice.Male1;
     /// <summary>Tireli konuşmada sıradaki kişinin sesi.</summary>
     public DubbingVoice Partner { get; set; } = DubbingVoice.Female1;
@@ -143,13 +147,109 @@ public sealed class VoiceCast
         _ => null,
     } : null;
 
-    private string SpeakerKey(string name) => (ReserveGtaLeadVoices ? Key(name) : "") switch
+    private string BuiltInKey(string name) => (ReserveGtaLeadVoices ? Key(name) : "") switch
     {
         "JASON DUVAL" => "JASON",
         "LUCIA CAMINOS" => "LUCIA",
         var key when IsMandyAlias(key) => "MANDY",
         _ => Key(name),
     };
+
+    public string SpeakerKey(string name)
+    {
+        var key = BuiltInKey(name);
+        return Aliases.GetValueOrDefault(key, key);
+    }
+
+    public bool CanLearn(string name)
+    {
+        var key = SpeakerKey(name);
+        return key.Length is > 0 and <= 64 && !RemovedNames.Contains(key) &&
+            (GenericSpeakerGroup(key) is null || key.Any(char.IsDigit));
+    }
+
+    public bool ObserveSpeaker(string name, DateTimeOffset now)
+    {
+        if (!CanLearn(name)) return false;
+        var key = SpeakerKey(name);
+        if (!Assignments.ContainsKey(key))
+            VoiceFor(new SpokenLine("", "", key), out _);
+        if (now - LastSpokenAt.GetValueOrDefault(key) < TimeSpan.FromMinutes(1)) return false;
+        LastSpokenAt[key] = now;
+        return true;
+    }
+
+    public bool TryApplyAutomaticVoice(string name, DubbingVoice voice, DateTimeOffset now)
+    {
+        if (!CanLearn(name) || !Assignments.TryAdd(SpeakerKey(name), voice)) return false;
+        var key = SpeakerKey(name);
+        AddedAt[key] = now;
+        LastSpokenAt[key] = now;
+        return true;
+    }
+
+    private static string FoldName(string name) => string.Concat(Key(name)
+        .Normalize(NormalizationForm.FormD)
+        .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+
+    public IEnumerable<string> SearchNames(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return Assignments.Keys;
+        var search = FoldName(query);
+        var targets = Aliases.Where(pair => FoldName(pair.Key).Contains(search, StringComparison.Ordinal))
+            .Select(pair => pair.Value).ToHashSet(StringComparer.Ordinal);
+        return Assignments.Keys.Where(name => targets.Contains(name) ||
+            FoldName(name).Contains(search, StringComparison.Ordinal));
+    }
+
+    public string? VoiceSupportedCandidate(string observed, SpeakerIdentityResult? evidence)
+    {
+        if (evidence is not { Name: { } named, Source: SpeakerIdentitySource.VoiceEmbedding,
+            Confidence: >= 0.90f and <= 1f }) return null;
+        var source = SpeakerKey(observed);
+        var target = SpeakerKey(named);
+        return source != target && CanLearn(source) && Assignments.ContainsKey(target) &&
+            IsSimilarName(source, target) ? target : null;
+    }
+
+    public static bool IsSimilarName(string first, string second)
+    {
+        first = FoldName(first);
+        second = FoldName(second);
+        if (first.Length < 4 || second.Length < 4) return false;
+        if (first.Length > second.Length) (first, second) = (second, first);
+        if (second.Length - first.Length > 1) return false;
+        int left = 0, right = 0, errors = 0;
+        while (left < first.Length && right < second.Length)
+        {
+            if (first[left] == second[right]) { left++; right++; continue; }
+            if (++errors > 1) return false;
+            if (first.Length == second.Length) left++;
+            right++;
+        }
+        return errors + second.Length - right <= 1;
+    }
+
+    private void RedirectAliases(string from, string to)
+    {
+        foreach (var alias in Aliases.Where(pair => pair.Value == from).Select(pair => pair.Key).ToArray())
+            Aliases[alias] = to;
+        Aliases[from] = to;
+    }
+
+    public void Merge(string source, string target)
+    {
+        var from = SpeakerKey(source);
+        var to = SpeakerKey(target);
+        if (from == to || !Assignments.ContainsKey(to) || !Assignments.Remove(from))
+            throw new InvalidOperationException("İki farklı kayıtlı karakter seç.");
+        Groups.Remove(from);
+        SuggestedNames.Remove(from);
+        AddedAt.Remove(from);
+        if (LastSpokenAt.Remove(from, out var seen) && seen > LastSpokenAt.GetValueOrDefault(to))
+            LastSpokenAt[to] = seen;
+        RedirectAliases(from, to);
+    }
 
     private DubbingVoice ChooseVoice(CharacterGroup group, bool balance = true)
     {
@@ -182,9 +282,11 @@ public sealed class VoiceCast
             // Labels like WOMAN 1 and WOMAN 2 are distinct. A bare WOMAN label
             // cannot identify a different person in each scene.
             if (group is { } generic && !key.Any(char.IsDigit)) return NpcVoice(generic);
+            if (!CanLearn(key)) return NpcVoice(group ?? CharacterGroup.Unknown);
             if (Assignments.TryGetValue(key, out var known)) return known;
             var voice = LeadVoice(key) ?? ChooseVoice(group ?? GroupFor(key));
             Assignments[key] = voice;
+            AddedAt[key] = DateTimeOffset.UtcNow;
             assigned = true;
             return voice;
         }
@@ -199,7 +301,7 @@ public sealed class VoiceCast
         if (name.Length is < 2 or > 32 || SuggestedNames.Count > 250 || GenericSpeakerGroup(name) is not null)
             return false;
         var key = SpeakerKey(name);
-        if (Assignments.ContainsKey(key) || SuggestedNames.GetValueOrDefault(key) >= 3) return false;
+        if (!CanLearn(key) || Assignments.ContainsKey(key) || SuggestedNames.GetValueOrDefault(key) >= 3) return false;
         SuggestedNames[key] = SuggestedNames.GetValueOrDefault(key) + 1;
         return true;
     }
@@ -210,15 +312,21 @@ public sealed class VoiceCast
     public void Rename(string oldName, string newName)
     {
         var oldKey = SpeakerKey(oldName);
-        var newKey = SpeakerKey(newName);
+        var newKey = BuiltInKey(newName);
         if (newKey == oldKey && Assignments.ContainsKey(oldKey)) return;
         if (newKey.Length is 0 or > 64 ||
+            (GenericSpeakerGroup(newKey) is not null && !newKey.Any(char.IsDigit)) ||
             !Assignments.TryGetValue(oldKey, out var voice))
             throw new InvalidOperationException("Geçersiz karakter adı veya kaynak bulunamadı.");
-        if (Assignments.ContainsKey(newKey))
+        if (Assignments.ContainsKey(newKey) || (Aliases.TryGetValue(newKey, out var owner) && owner != oldKey))
             throw new InvalidOperationException("Bu karakter adı zaten kayıtlı; yanlışlıkla iki sesi birleştirmemek için önce kontrol et.");
         Assignments.Remove(oldKey);
         Assignments[newKey] = voice;
+        Aliases.Remove(newKey);
+        RemovedNames.Remove(newKey);
+        RedirectAliases(oldKey, newKey);
+        if (AddedAt.Remove(oldKey, out var added)) AddedAt[newKey] = added;
+        if (LastSpokenAt.Remove(oldKey, out var seen)) LastSpokenAt[newKey] = seen;
         if (Groups.Remove(oldKey, out var group)) Groups[newKey] = group;
         SuggestedNames.Remove(newKey);
         SuggestedNames.Remove(oldKey);
@@ -248,7 +356,12 @@ public sealed class VoiceCast
     {
         var key = SpeakerKey(name);
         Groups[key] = group;
-        if (!Assignments.ContainsKey(key)) Assignments[key] = LeadVoice(key) ?? ChooseVoice(group);
+        RemovedNames.Remove(key);
+        if (!Assignments.ContainsKey(key))
+        {
+            Assignments[key] = LeadVoice(key) ?? ChooseVoice(group);
+            AddedAt[key] = DateTimeOffset.UtcNow;
+        }
     }
 
     public void ReassignAutomatically(string name)
@@ -266,6 +379,9 @@ public sealed class VoiceCast
         Assignments.Remove(key);
         Groups.Remove(key);
         SuggestedNames.Remove(key);
+        AddedAt.Remove(key);
+        LastSpokenAt.Remove(key);
+        RemovedNames.Add(key);
     }
 
     public VoiceCast Copy(bool? reserveGtaLeadVoices = null) => new()
@@ -273,6 +389,10 @@ public sealed class VoiceCast
         Assignments = new Dictionary<string, DubbingVoice>(Assignments, StringComparer.Ordinal),
         Groups = new Dictionary<string, CharacterGroup>(Groups, StringComparer.Ordinal),
         SuggestedNames = new Dictionary<string, int>(SuggestedNames, StringComparer.OrdinalIgnoreCase),
+        Aliases = new(Aliases, StringComparer.Ordinal),
+        RemovedNames = new(RemovedNames, StringComparer.Ordinal),
+        AddedAt = new(AddedAt, StringComparer.Ordinal),
+        LastSpokenAt = new(LastSpokenAt, StringComparer.Ordinal),
         Narrator = Narrator,
         Partner = Partner,
         MaleNpcVoice = MaleNpcVoice,

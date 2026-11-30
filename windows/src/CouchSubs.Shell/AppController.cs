@@ -100,7 +100,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private readonly SpeakerTurnGuard speakerTurnGuard = new();
     private readonly MultiSpeakerTurnTracker multiSpeakerTracker = new();
     private bool manualGamePinned;
-    private readonly HashSet<string> suppressedAutoGames = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? gameProbeCancellation;
     private int pulseChannels = 2;
     private int pulseSampleRate = 48000;
@@ -108,6 +107,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private bool updating;
     private double updateProgress;
     private string? updateError;
+    private (string Name, string Target, long ObservedAt)? voiceMergeHint;
     private bool dubbingDownloading;
     private double dubbingProgress;
     private string? dubbingError;
@@ -224,7 +224,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var gameChanged = !string.Equals(old.Dubbing.ActiveGame, value.Dubbing.ActiveGame,
                 StringComparison.OrdinalIgnoreCase);
             if (gameChanged)
+            {
+                voiceMergeHint = null;
+                speakerTurnGuard.Reset();
+                multiSpeakerTracker.Reset();
                 services.SpeakerDetector?.ConfigureGame(value.Dubbing.ActiveGame);
+            }
             if (old.AutoWorldText && !value.AutoWorldText && screenWork is null &&
                 DateTime.UtcNow >= screenShownUntil)
             {
@@ -2065,10 +2070,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public void SelectGame(string name)
     {
         manualGamePinned = true;
-        suppressedAutoGames.Remove(GameCastLibrary.Normalize(name));
         speakerTurnGuard.Reset();
         multiSpeakerTracker.Reset();
         var selected = GameCastLibrary.Switch(settings.Dubbing, name);
+        if (selected.DeletedGameLibraries.Contains(selected.ActiveGame, StringComparer.OrdinalIgnoreCase))
+            selected = selected with { DeletedGameLibraries = selected.DeletedGameLibraries
+                .Where(game => !string.Equals(game, selected.ActiveGame, StringComparison.OrdinalIgnoreCase)).ToArray() };
         if (ReferenceEquals(selected, settings.Dubbing)) return;
         Settings = settings with { Dubbing = selected };
         Changed(nameof(KnownGames));
@@ -2079,7 +2086,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (!settings.Dubbing.AutoGameLibrary || manualGamePinned) return;
         var game = GameTitleDetector.Detect(text);
-        if (game is null || suppressedAutoGames.Contains(game) ||
+        if (game is null || settings.Dubbing.DeletedGameLibraries.Contains(game, StringComparer.OrdinalIgnoreCase) ||
             string.Equals(settings.Dubbing.ActiveGame, game, StringComparison.OrdinalIgnoreCase))
             return;
         var switched = GameCastLibrary.Switch(settings.Dubbing, game);
@@ -2122,7 +2129,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void AutoSelectDiscoveredGame(string game)
     {
         if (!isRunning || !settings.Dubbing.AutoGameLibrary || manualGamePinned) return;
-        if (suppressedAutoGames.Contains(game) ||
+        if (settings.Dubbing.DeletedGameLibraries.Contains(game, StringComparer.OrdinalIgnoreCase) ||
             string.Equals(settings.Dubbing.ActiveGame, game, StringComparison.OrdinalIgnoreCase)) return;
         var switched = GameCastLibrary.Switch(settings.Dubbing, game);
         Settings = settings with { Dubbing = switched };
@@ -2134,19 +2141,19 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public string ImportGameLibrary(string json, bool overwrite)
     {
         var restored = GameCastLibrary.ImportJson(settings.Dubbing, json, overwrite);
+        if (!ReferenceEquals(restored.Cast, settings.Dubbing.Cast))
+            dubber?.SwitchCast(ActiveVoiceCast(restored));
         Settings = settings with { Dubbing = restored };
         Changed(nameof(KnownGames));
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         var imported = doc.RootElement.GetProperty("Game").GetString() ?? GameCastLibrary.DefaultGame;
-        suppressedAutoGames.Remove(imported);
         return imported;
     }
 
     public void DeleteGameLibrary(string game)
     {
-        services.SpeakerDetector?.ForgetGame(game);
         var cleaned = GameCastLibrary.Delete(settings.Dubbing, game);
-        suppressedAutoGames.Add(GameCastLibrary.Normalize(game));
+        services.SpeakerDetector?.ForgetGame(game);
         manualGamePinned = false; // Allow the detected game to become active again after deletion.
         Settings = settings with { Dubbing = cleaned };
         Changed(nameof(KnownGames));
@@ -2161,13 +2168,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (string.IsNullOrWhiteSpace(english)) return;
         var cast = ActiveVoiceCast(settings.Dubbing);
-        var changed = false;
         var speaker = DialogueNameCandidates.ExplicitSpeaker(english);
-        if (speaker is not null && !cast.Assignments.ContainsKey(VoiceCast.Key(speaker)))
-        {
-            cast.SetGroup(speaker, cast.GroupFor(speaker));
-            changed = true;
-        }
+        if (speaker is not null && settings.Source == GameSource.Ps5 && settings.Dubbing.AutoSpeakerTracking &&
+            cast.VoiceSupportedCandidate(speaker, services.SpeakerDetector?.Latest) is { } target)
+            voiceMergeHint = (cast.SpeakerKey(speaker), target, Environment.TickCount64);
+        var changed = speaker is not null && cast.ObserveSpeaker(speaker, DateTimeOffset.UtcNow);
         foreach (var name in DialogueNameCandidates.Mentioned(english))
             changed |= cast.SuggestName(name);
         if (changed)
@@ -2177,11 +2182,25 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             };
     }
 
+    public string? VoiceSupportedMergeCandidate(string name)
+    {
+        if (voiceMergeHint is not { } hint || Environment.TickCount64 - hint.ObservedAt > 60_000) return null;
+        var cast = settings.Dubbing.Cast;
+        return VoiceCast.Key(name) == hint.Name && cast.Assignments.ContainsKey(hint.Target) ? hint.Target : null;
+    }
+
     public void RenameCharacter(string originalName, string newName)
     {
-        var cast = settings.Dubbing.Cast.Copy();
+        var cast = ActiveVoiceCast(settings.Dubbing);
         cast.Rename(originalName, newName);
         services.SpeakerDetector?.RenameSpeaker(originalName, newName);
+        Settings = settings with { Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast }) };
+    }
+
+    public void MergeCharacters(string originalName, string targetName)
+    {
+        var cast = ActiveVoiceCast(settings.Dubbing);
+        cast.Merge(originalName, targetName);
         Settings = settings with { Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast }) };
     }
 
@@ -2258,15 +2277,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             NeuralSpeech = services.NeuralSpeech,
             Output = settings.Source == GameSource.Pc ? DubbingOutput.Computer : settings.Dubbing.Output,
         };
-        made.CastChanged += cast =>
+        made.VoiceAssigned += (name, voice) =>
         {
             if (!ReferenceEquals(dubber, made)) return;
-            // A concurrently discovered dialogue-name hint belongs to the
-            // game library, not to the Dubber snapshot; never wipe it out.
-            foreach (var (name, observations) in settings.Dubbing.Cast.SuggestedNames)
-                if (!cast.SuggestedNames.ContainsKey(name) &&
-                    !cast.Assignments.ContainsKey(name))
-                    cast.SuggestedNames[name] = observations;
+            var cast = ActiveVoiceCast(settings.Dubbing);
+            if (!cast.TryApplyAutomaticVoice(name, voice, DateTimeOffset.UtcNow)) return;
             Settings = settings with
             {
                 Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast })
@@ -2376,6 +2391,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void DubbingSettingsChanged(DubbingSettings old)
     {
         var now = settings.Dubbing;
+        if (!string.Equals(now.ActiveGame, old.ActiveGame, StringComparison.OrdinalIgnoreCase))
+            dubber?.SwitchCast(ActiveVoiceCast(now));
+        else if (!ReferenceEquals(now.Cast, old.Cast) && dubber is not null)
+            dubber.Cast = ActiveVoiceCast(now);
         if (now.Enabled != old.Enabled)
         {
             if (!now.Enabled)
@@ -2413,8 +2432,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (now.Enabled && !old.Enabled && isRunning && DubbingInstalled) MakeDubber()?.Prepare();
             return;
         }
-        // Dublajın kendi atadığı ses (CastChanged) zaten dublajda; kullanıcının seçimi kopyalanır.
-        if (!ReferenceEquals(now.Cast, old.Cast) || now.ActiveGame != old.ActiveGame) dubber.Cast = ActiveVoiceCast(now);
         if (now.GameAtmospherePercent != old.GameAtmospherePercent ||
             now.TurkishVoicePercent != old.TurkishVoicePercent)
             services.GameAudio?.SetAtmosphereMix(now.GameAtmospherePercent, now.TurkishVoicePercent);

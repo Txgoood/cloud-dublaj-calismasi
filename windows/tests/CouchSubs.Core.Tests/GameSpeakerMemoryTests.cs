@@ -59,4 +59,25 @@ public sealed class GameSpeakerMemoryTests
         Assert.Equal("Jason", registry.Resolve(Sample(4)).Name);
         Assert.False(registry.Restore(new SpeakerMemorySnapshot(new(), 0)));
     }
+    [Fact]
+    public void SpeakerVectorLimitPreservesPreviouslyEnrolledVoices()
+    {
+        var registry = new HybridSpeakerRegistry();
+        float[] Vector(int index)
+        {
+            var vector = new float[HybridSpeakerRegistry.MaxEmbeddings + 1];
+            vector[index] = 1;
+            return vector;
+        }
+
+        for (var i = 0; i <= HybridSpeakerRegistry.MaxEmbeddings; i++)
+            registry.Resolve(new SpeakerEvidence($"Speaker {i}", Vector(i), 0.95f, true, true));
+        Assert.Equal(HybridSpeakerRegistry.MaxEmbeddings, registry.Count);
+        var known = registry.Resolve(new SpeakerEvidence(null, Vector(0), 0.95f, true, true));
+        Assert.Equal("Speaker 0", known.Name);
+        var extra = new SpeakerEvidence(null, Vector(HybridSpeakerRegistry.MaxEmbeddings), 0.95f, true, true);
+        Assert.Null(registry.Resolve(extra).Name);
+        Assert.Null(registry.Resolve(extra).Name);
+        Assert.True(new HybridSpeakerRegistry().Restore(registry.Snapshot()));
+    }
 }

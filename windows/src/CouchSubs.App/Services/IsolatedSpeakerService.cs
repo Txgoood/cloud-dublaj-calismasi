@@ -26,9 +26,11 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
     private SpeakerIdentityResult latest = new(null, SpeakerIdentitySource.Uncertain, 0);
     private long latestAt;
     private string game = "Genel";
+    private long scope;
+    private readonly Queue<Packet> edits = new();
     private readonly record struct Packet(byte[]? Pcm, int Channels, int Rate, bool Speech,
         string Game, string? RenameFrom = null, string? RenameTo = null,
-        bool ForgetGame = false, string? ForgetSpeaker = null);
+        bool ForgetGame = false, string? ForgetSpeaker = null, long Scope = 0);
 
     public void ConfigureGame(string name)
     {
@@ -36,6 +38,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         lock (gate)
         {
             game = selected;
+            scope++;
             latest = new(null, SpeakerIdentitySource.Uncertain, 0);
             latestAt = 0;
         }
@@ -45,22 +48,31 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
     {
         if (oldName.Length is < 1 or > 64 || newName.Length is < 1 or > 64) return;
         lock (gate)
-            queue?.Writer.TryWrite(new Packet(null, 0, 0, false, game, oldName, newName));
+            QueueEdit(new Packet(null, 0, 0, false, game, oldName, newName));
     }
 
     public void ForgetSpeaker(string name)
     {
         if (name.Length is < 1 or > 64) return;
         lock (gate)
-            queue?.Writer.TryWrite(new Packet(null, 0, 0, false, game, ForgetSpeaker: name));
+            QueueEdit(new Packet(null, 0, 0, false, game, ForgetSpeaker: name));
     }
 
     public void ForgetGame(string name)
     {
         lock (gate)
-            queue?.Writer.TryWrite(new Packet(null, 0, 0, false,
+            QueueEdit(new Packet(null, 0, 0, false,
                 GameSpeakerMemory.NormalizeGame(name), ForgetGame: true));
     }
+    // Control messages are never evicted by the bounded realtime PCM queue.
+    private void QueueEdit(Packet edit)
+    {
+        edits.Enqueue(edit);
+        scope++;
+        latestAt = 0;
+        queue?.Writer.TryWrite(default);
+    }
+
     public SpeakerIdentityResult Latest
     {
         get
@@ -85,6 +97,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
             {
                 SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.DropOldest
             });
+            if (edits.Count != 0) queue.Writer.TryWrite(default);
             var token = shutdown.Token;
             task = Task.Run(() => RunAsync(queue.Reader, token));
         }
@@ -98,7 +111,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         var bytes = new byte[pcm.Length * sizeof(short)];
         Buffer.BlockCopy(pcm, 0, bytes, 0, bytes.Length);
         lock (gate)
-            queue?.Writer.TryWrite(new Packet(bytes, channels, rate, speechConfirmed, game));
+            queue?.Writer.TryWrite(new Packet(bytes, channels, rate, speechConfirmed, game, Scope: scope));
     }
 
     public void Stop()
@@ -160,7 +173,15 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
             while (!token.IsCancellationRequested && breaker.CanSend &&
                    await reader.WaitToReadAsync(token).ConfigureAwait(false))
             {
-                if (!reader.TryRead(out var frame)) continue;
+                Packet frame;
+                bool edit;
+                lock (gate)
+                {
+                    if (token.IsCancellationRequested) break;
+                    edit = edits.TryPeek(out frame);
+                    if (!edit && (!reader.TryRead(out frame) || frame.Scope != scope || frame.Pcm is null))
+                        continue;
+                }
                 try
                 {
                     var line = JsonSerializer.Serialize(new
@@ -182,17 +203,32 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                     var response = await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false);
                     if (response is null || !SpeakerWorkerProtocol.TryReadStatus(Encoding.UTF8.GetBytes(response), out var state) ||
                         !state.Ready) { breaker.ReportFailure(); break; }
+                    if (edit)
+                    {
+                        lock (gate)
+                        {
+                            if (token.IsCancellationRequested) break;
+                            edits.Dequeue();
+                        }
+                        breaker.ReportSuccess();
+                        continue;
+                    }
                     using var document = JsonDocument.Parse(response);
                     if (document.RootElement.TryGetProperty("speaker", out var speaker) &&
-                        speaker.ValueKind == JsonValueKind.String)
+                        speaker.ValueKind == JsonValueKind.String &&
+                        document.RootElement.TryGetProperty("confidence", out var score) &&
+                        score.TryGetSingle(out var confidence) && confidence is >= 0.83f and <= 1f)
                     {
                         var name = speaker.GetString();
                         if (name is { Length: > 0 and <= 64 })
                         {
                             lock (gate)
                             {
-                                latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, 0.9f);
-                                latestAt = Environment.TickCount64;
+                                if (frame.Scope == scope && !token.IsCancellationRequested)
+                                {
+                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence);
+                                    latestAt = Environment.TickCount64;
+                                }
                             }
                         }
                     }

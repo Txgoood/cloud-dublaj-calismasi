@@ -111,11 +111,23 @@
                             <WrapPanel Margin="0,8,0,8">
                                 <TextBox x:Name="CharacterSearch" Width="240" ToolTip="Karakter adına göre filtrele"
                                          TextChanged="OnCharacterSearch" Margin="0,0,8,0" />
-                                <Button Content="Önceki" Click="OnPreviousCharacters" Margin="0,0,6,0" />
-                                <Button Content="Sonraki" Click="OnNextCharacters" />
+                                <ComboBox x:Name="CharacterSort" MinWidth="155" SelectionChanged="OnCharacterViewChanged">
+                                    <ComboBoxItem Content="Alfabetik" IsSelected="True" />
+                                    <ComboBoxItem Content="Son konuşan" />
+                                    <ComboBoxItem Content="Yeni eklenen" />
+                                </ComboBox>
                                 <TextBlock x:Name="CharacterPageInfo" VerticalAlignment="Center" Margin="8,0,0,0"
                                            Style="{StaticResource HintText}" />
                             </WrapPanel>
+                            <ListBox x:Name="Characters" Height="240"
+                                     AutomationProperties.Name="Kayıtlı karakterler"
+                                     SelectionChanged="OnCharacterSelected"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling" />
+                            <StackPanel x:Name="CharacterEditor" Margin="0,8,0,0" />
                             <TextBlock Text="Diyalogdan bulunan isimler (tahmini)" FontWeight="SemiBold"
                                        Margin="0,12,0,4" />
                             <TextBlock Text="Bir karakterin adı diyalogda söylenirse burada görünür. Bu isim, konuşan kişiye otomatik bağlanmaz. Onaylayabilir veya yanlışsa silebilirsin."

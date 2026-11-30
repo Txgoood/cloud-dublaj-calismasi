@@ -17,8 +17,8 @@ public partial class DubbingCard : UserControl
 {
     private AppController? controller;
     private bool loading;
-    private int characterPage;
-    private const int PageSize = 24;
+    private VoiceCast? displayedCast;
+    private string? displayedGame;
     private readonly DispatcherTimer healthTimer = new()
     { Interval = TimeSpan.FromSeconds(5) };
 
@@ -292,7 +292,7 @@ public partial class DubbingCard : UserControl
         var nameEditor = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
         var nameText = new System.Windows.Controls.TextBox
         {
-            Text = DisplayName(name), Width = 126, VerticalContentAlignment = VerticalAlignment.Center,
+            Text = name, Width = 126, VerticalContentAlignment = VerticalAlignment.Center,
             ToolTip = "Karakterin adını düzelt; Türkçe ses tercihi kaybolmaz."
         };
         var rename = new Button { Content = "✓", MinWidth = 38, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(4, 0, 0, 0),
@@ -340,38 +340,109 @@ public partial class DubbingCard : UserControl
             Margin = new Thickness(0, 0, 6, 0) };
         automatic.Click += (_, _) => controller?.ReassignCharacterVoice(name);
         row.Children.Add(automatic);
+        var merge = new Button { Content = "Birleştir…", Margin = new Thickness(0, 0, 6, 0) };
+        merge.Click += (_, _) => ShowMergePicker(name);
+        row.Children.Add(merge);
         var remove = new Button { Content = "Sil", ToolTip = "Bu oyundan karakter kaydını sil" };
         remove.Click += (_, _) => controller?.RemoveCharacter(name);
         row.Children.Add(remove);
         return row;
     }
 
-    private void OnCharacterSearch(object sender, TextChangedEventArgs e)
+    private void OnCharacterSearch(object sender, TextChangedEventArgs e) => RefreshCharacters();
+    private void OnCharacterViewChanged(object sender, SelectionChangedEventArgs e) => RefreshCharacters();
+
+    private void OnCharacterSelected(object sender, SelectionChangedEventArgs e) => BuildCharacterEditor();
+
+    private void BuildCharacterEditor()
     {
-        if (controller is null || loading) return;
-        characterPage = 0;
-        BuildVoices(controller.Settings.Dubbing.Cast);
+        if (CharacterEditor is null) return;
+        CharacterEditor.Children.Clear();
+        if (displayedCast is { } cast && Characters.SelectedItem is string name)
+            CharacterEditor.Children.Add(CharacterRow(name, cast));
     }
 
-    private void OnPreviousCharacters(object sender, RoutedEventArgs e)
+    private void RefreshCharacters()
     {
-        if (controller is null) return;
-        characterPage = Math.Max(0, characterPage - 1);
-        BuildVoices(controller.Settings.Dubbing.Cast);
+        if (displayedCast is not { } cast) return;
+        var selected = Characters.SelectedItem as string;
+        var filter = CharacterSearch.Text.Trim();
+        var matches = cast.SearchNames(filter);
+        var sorted = CharacterSort.SelectedIndex switch
+        {
+            1 => matches.OrderByDescending(name => cast.LastSpokenAt.GetValueOrDefault(name)),
+            2 => matches.OrderByDescending(name => cast.AddedAt.GetValueOrDefault(name)),
+            _ => matches.OrderBy(_ => 0),
+        };
+        var names = sorted.ThenBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        CharacterPageInfo.Text = filter.Length == 0 ? $"Toplam {cast.Assignments.Count} karakter"
+            : $"{names.Length} sonuç · toplam {cast.Assignments.Count} karakter";
+        if (Characters.ItemsSource is string[] previous && previous.SequenceEqual(names))
+        {
+            BuildCharacterEditor();
+            return;
+        }
+        Characters.ItemsSource = names;
+        if (selected is not null)
+            Characters.SelectedItem = cast.SpeakerKey(selected);
     }
 
-    private void OnNextCharacters(object sender, RoutedEventArgs e)
+    private void ShowMergePicker(string source)
     {
-        if (controller is null) return;
-        var query = CharacterSearch.Text.Trim();
-        var total = controller.Settings.Dubbing.Cast.Assignments.Keys.Count(name =>
-            IsIndividualCharacter(name) && name.Contains(query, StringComparison.OrdinalIgnoreCase));
-        characterPage = Math.Min(Math.Max(0, (total - 1) / PageSize), characterPage + 1);
-        BuildVoices(controller.Settings.Dubbing.Cast);
+        if (controller is null || displayedCast is not { } cast) return;
+        var game = controller.Settings.Dubbing.ActiveGame;
+        var voiceCandidate = controller.VoiceSupportedMergeCandidate(source);
+        var targets = cast.Assignments.Keys.Where(name => name != source)
+            .OrderByDescending(name => name == voiceCandidate)
+            .ThenByDescending(name => VoiceCast.IsSimilarName(source, name))
+            .ThenBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var picker = new ComboBox { ItemsSource = targets, IsTextSearchEnabled = true, Margin = new Thickness(0, 10, 0, 10) };
+        var confirm = new Button { Content = "Birleştir", IsEnabled = false, IsDefault = true };
+        var content = new StackPanel { Margin = new Thickness(16) };
+        content.Children.Add(new TextBlock
+        {
+            Text = $"{source} için hedef karakteri seç. Hedefin sesi ve grubu korunur. Benzer adlar listenin başındadır.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        if (voiceCandidate is not null)
+            content.Children.Add(new TextBlock
+            {
+                Text = $"Benzer ad ve son ses iziyle bulunan aday: {voiceCandidate}. Oyundaki karakteri kontrol et.",
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0)
+            });
+        content.Children.Add(picker);
+        content.Children.Add(confirm);
+        var dialog = new Window
+        {
+            Title = "Karakter birleştir", Owner = Window.GetWindow(this), Content = content,
+            Width = 420, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        picker.SelectionChanged += (_, _) => confirm.IsEnabled = picker.SelectedItem is string;
+        confirm.Click += (_, _) =>
+        {
+            if (picker.SelectedItem is not string target ||
+                !string.Equals(game, controller.Settings.Dubbing.ActiveGame, StringComparison.OrdinalIgnoreCase)) return;
+            try
+            {
+                controller.MergeCharacters(source, target);
+                dialog.Close();
+            }
+            catch (InvalidOperationException error)
+            {
+                MessageBox.Show(dialog, error.Message, "Karakter birleştir", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        };
+        dialog.ShowDialog();
     }
 
     private void BuildVoices(VoiceCast cast)
     {
+        var game = controller?.Settings.Dubbing.ActiveGame;
+        if (ReferenceEquals(displayedCast, cast) && displayedGame == game) return;
+        if (displayedGame != game) Characters.SelectedItem = null;
+        displayedCast = cast;
+        displayedGame = game;
+        RefreshCharacters();
         RefreshSuggestedNames(cast);
         Voices.Children.Clear();
         Voices.Children.Add(new TextBlock { Text = "12 yerel ses profili · 6 temel ses ve 6 ton varyasyonu",
@@ -386,25 +457,7 @@ public partial class DubbingCard : UserControl
             voice => ChangeNpcVoice(CharacterGroup.Female, voice)));
         Voices.Children.Add(VoiceRow("Genel NPC · Bilinmeyen", cast.NpcVoice(CharacterGroup.Unknown),
             voice => ChangeNpcVoice(CharacterGroup.Unknown, voice)));
-        var filter = CharacterSearch.Text.Trim();
-        var names = cast.Assignments.Keys.Where(name =>
-            IsIndividualCharacter(name) && name.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(name => name, StringComparer.Ordinal).ToArray();
-        characterPage = Math.Min(characterPage, Math.Max(0, (names.Length - 1) / PageSize));
-        CharacterPageInfo.Text = names.Length == 0 ? "0 karakter" :
-            $"{names.Length} karakter · {characterPage + 1}/{(names.Length - 1) / PageSize + 1}";
-        if (names.Length == 0) return;
-        Voices.Children.Add(new TextBlock
-        {
-            Text = Localizer.Current["Characters"], FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 12, 0, 4)
-        });
-        foreach (var name in names.Skip(characterPage * PageSize).Take(PageSize))
-            Voices.Children.Add(CharacterRow(name, cast));
     }
-
-    private static bool IsIndividualCharacter(string name) =>
-        VoiceCast.GenericSpeakerGroup(name) is null || name.Any(char.IsDigit);
 
     private void ChangeNpcVoice(CharacterGroup group, DubbingVoice voice) =>
         Update(s =>
