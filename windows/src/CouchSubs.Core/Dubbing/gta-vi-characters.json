@@ -1,0 +1,1661 @@
+{
+  "schemaVersion": 1,
+  "game": "GTA VI",
+  "creditsUrl": "https://www.rockstargames.com/VI/credits",
+  "dialogueUrl": "https://six.mics.dev/dialogue",
+  "characters": [
+    {
+      "id": "abel",
+      "name": "Abel",
+      "performers": [
+        "Michael Lynche"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "abraham-gonzalez",
+      "name": "Abraham Gonzalez",
+      "performers": [
+        "Nick Pupo"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "ali",
+      "name": "Ali",
+      "performers": [
+        "Sahra Mellesse"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "alicia",
+      "name": "Alicia",
+      "performers": [
+        "Emily McMurtry"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "alvan-west",
+      "name": "Alvan West",
+      "performers": [
+        "David Beach"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "andre-ye",
+      "name": "Andre Ye",
+      "performers": [
+        "Bobby Lee"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "andrea",
+      "name": "Andrea",
+      "performers": [
+        "Christine Spang"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "andrew-from-chuck-s",
+      "name": "Andrew from Chuck's",
+      "performers": [
+        "Ryan Lee Dunlap"
+      ],
+      "creditsSection": "full",
+      "aliases": [
+        "Andrew"
+      ],
+      "note": "Chuck’s Gun Shop çalışanı. Bölüm 1’deki Gear Up görevi ve telefon kişisiyle tanınır.",
+      "profileUrl": "https://www.powerpyx.com/gta-6-andrew-chucks-gun-shop-character/"
+    },
+    {
+      "id": "andres-de-leon",
+      "name": "Andrés de León",
+      "performers": [
+        "J. Eddie Martinez"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "andy",
+      "name": "Andy",
+      "performers": [
+        "Mallory Wu"
+      ],
+      "creditsSection": "main",
+      "note": "Lucia’nın arkadaşı. Bölüm 1’de Get Lucia’s Clothes göreviyle tanışılır.",
+      "profileUrl": "https://www.powerpyx.com/gta-6-andy-character/"
+    },
+    {
+      "id": "annabelle",
+      "name": "Annabelle",
+      "performers": [
+        "Alix Elias"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "arlo",
+      "name": "Arlo",
+      "performers": [
+        "Dada 5000"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "arnold",
+      "name": "Arnold",
+      "performers": [
+        "Caesar Samayoa"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "bae-luxe",
+      "name": "Bae-Luxe",
+      "performers": [
+        "Hood Brat"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "bailey-the-pillar",
+      "name": "Bailey the Pillar",
+      "performers": [
+        "Tess Marshall"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "benedict-halifax",
+      "name": "Benedict Halifax",
+      "performers": [
+        "Ian Scott McGregor"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "bert",
+      "name": "Bert",
+      "performers": [
+        "Holter Graham"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "bianca-celestino",
+      "name": "Bianca Celestino",
+      "performers": [
+        "Belén Cusi"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "big-mike",
+      "name": "Big Mike",
+      "performers": [
+        "Himself"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "billy",
+      "name": "Billy",
+      "performers": [
+        "Spenser Granese"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "bledar",
+      "name": "Bledar",
+      "performers": [
+        "Gabriel Furman"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "bodega",
+      "name": "Bodega",
+      "performers": [
+        "Bodega the DJ"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "bones",
+      "name": "Bones",
+      "performers": [
+        "Sebastián Arroyo"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "boobie-ike",
+      "name": "Boobie Ike",
+      "performers": [
+        "Mike Forbs"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "bootybang-director",
+      "name": "BootyBang Director",
+      "performers": [
+        "David Ebert"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "bret-vogel",
+      "name": "Bret Vogel",
+      "performers": [
+        "Jariko Denman"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "brian-heder",
+      "name": "Brian Heder",
+      "performers": [
+        "Stephen Root"
+      ],
+      "creditsSection": "main",
+      "aliases": [
+        "Brian"
+      ],
+      "profileUrl": "https://www.rockstargames.com/VI/only-in-leonida/brian",
+      "sceneUrl": "https://gta6cut.com/wiki/brian-heder",
+      "note": "Leonida Keys’te Jason’a iş ve kalacak yer sağlayan karakter."
+    },
+    {
+      "id": "briana",
+      "name": "Briana",
+      "performers": [
+        "Shannon Condon"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "brittney",
+      "name": "Brittney",
+      "performers": [
+        "Clarissa Thibeaux"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "burim",
+      "name": "Burim",
+      "performers": [
+        "Nickola Shreli"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "bush",
+      "name": "Bush",
+      "performers": [
+        "David the OH Oliver"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "cal",
+      "name": "Cal",
+      "performers": [
+        "Bobby Moynihan"
+      ],
+      "creditsSection": "main",
+      "aliases": [
+        "Cal Hampton"
+      ],
+      "profileUrl": "https://www.rockstargames.com/VI/only-in-leonida/cal",
+      "sceneUrl": "https://gta6cut.com/wiki/cal-hampton"
+    },
+    {
+      "id": "cameron",
+      "name": "Cameron",
+      "performers": [
+        "Anthony Dasilva"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "captain-aldo-mendez",
+      "name": "Captain Aldo Méndez",
+      "performers": [
+        "Chris McKinney"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "cassie-the-pillar",
+      "name": "Cassie the Pillar",
+      "performers": [
+        "Alexandra Templer"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "cecilia-richardson-fake",
+      "name": "Cecilia Richardson (Fake)",
+      "performers": [
+        "Leah Loftin"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "cecilia-richardson-real",
+      "name": "Cecilia Richardson (Real)",
+      "performers": [
+        "Jennifer Jiles"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "celine",
+      "name": "Celine",
+      "performers": [
+        "Mia Matthews"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "cerise",
+      "name": "Cerise",
+      "performers": [
+        "Nichole Galicia"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "chester",
+      "name": "Chester",
+      "performers": [
+        "Lucas Dixon"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "counselor-stefanie-gates",
+      "name": "Counselor Stefanie Gates",
+      "performers": [
+        "Kimberly S. Fairbanks"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "cullen",
+      "name": "Cullen",
+      "performers": [
+        "Brandon Zelman"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "cesar-navarro",
+      "name": "César Navarro",
+      "performers": [
+        "Anthony Ruiz"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "danica-howard",
+      "name": "Danica Howard",
+      "performers": [
+        "Lana Autumn Schupbach"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "danny-the-night-manager",
+      "name": "Danny the Night Manager",
+      "performers": [
+        "Adrián Alvarado"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dante-fresh",
+      "name": "Dante Fresh",
+      "performers": [
+        "Haas Manning"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dardan",
+      "name": "Dardan",
+      "performers": [
+        "Jake Ventimiglia"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "debora",
+      "name": "Debora",
+      "performers": [
+        "Riley Noland"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "deputy-sarah-fitzroy",
+      "name": "Deputy Sarah Fitzroy",
+      "performers": [
+        "Kelly Grago"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "dj-pretzel",
+      "name": "DJ Pretzel",
+      "performers": [
+        "Sandro Isaack"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dodo-jeff",
+      "name": "Dodo Jeff",
+      "performers": [
+        "Ben Fine"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dodo-jeremy",
+      "name": "Dodo Jeremy",
+      "performers": [
+        "Jacque Laon Horton II"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dodo-noah",
+      "name": "Dodo Noah",
+      "performers": [
+        "Zane Pais"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dodo-rosebud",
+      "name": "Dodo Rosebud",
+      "performers": [
+        "Alexandra Zellerbach"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dodo-steve",
+      "name": "Dodo Steve",
+      "performers": [
+        "Gunnar Manchester"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dodo-tyler",
+      "name": "Dodo Tyler",
+      "performers": [
+        "Niguel Quinn"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "donatello-lambrini",
+      "name": "Donatello Lambrini",
+      "performers": [
+        "Alex Boniello"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "donatello-s-assistant",
+      "name": "Donatello's Assistant",
+      "performers": [
+        "Aaron Vargas"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "donnie",
+      "name": "Donnie",
+      "performers": [
+        "Brad Carter"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "dook",
+      "name": "Dook",
+      "performers": [
+        "Maleek Rae"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dorean",
+      "name": "Dorean",
+      "performers": [
+        "Tina Johnson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "doug",
+      "name": "Doug",
+      "performers": [
+        "Tommy Buck"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dr-bill",
+      "name": "Dr. Bill",
+      "performers": [
+        "J. Anthony Crane"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dr-merle",
+      "name": "Dr. Merle",
+      "performers": [
+        "Pat Dwyer"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "drequan",
+      "name": "Dre’Quan",
+      "performers": [
+        "Naiqui Macabroad"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "drunk-aussie",
+      "name": "Drunk Aussie",
+      "performers": [
+        "Nick Atkinson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "dunk",
+      "name": "Dunk",
+      "performers": [
+        "Brad Fleischer"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "dwnply",
+      "name": "DWNPLY",
+      "performers": [
+        "Denzel Curry"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "ej",
+      "name": "EJ",
+      "performers": [
+        "Christian Clements"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "elonzo",
+      "name": "Elonzo",
+      "performers": [
+        "Rodrigo Lopresti"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "emelda",
+      "name": "Emelda",
+      "performers": [
+        "Susanna Guzman"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "erjon",
+      "name": "Erjon",
+      "performers": [
+        "Franco Maicas"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "ernesto",
+      "name": "Ernesto",
+      "performers": [
+        "Ed Trucco"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "evelyn-andrews",
+      "name": "Evelyn Andrews",
+      "performers": [
+        "Anne Carney"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "felipe",
+      "name": "Felipe",
+      "performers": [
+        "Alfredo Diaz"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "felix-the-ten",
+      "name": "Felix the Ten",
+      "performers": [
+        "Eli Kennedy"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "francisco-cisco-delgado",
+      "name": "Francisco \"Cisco\" Delgado",
+      "performers": [
+        "Mario D'Leon"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "frankie-delight",
+      "name": "Frankie Delight",
+      "performers": [
+        "Eric William Morris"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "freddie",
+      "name": "Freddie",
+      "performers": [
+        "Freddie Gibbs"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "gil-reynolds",
+      "name": "Gil Reynolds",
+      "performers": [
+        "Davram Stiefler"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "giorgio-gallo",
+      "name": "Giorgio Gallo",
+      "performers": [
+        "Sergio Castellitto"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "gustavo-herrera",
+      "name": "Gustavo Herrera",
+      "performers": [
+        "Josue Gutierrez"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "hank",
+      "name": "Hank",
+      "performers": [
+        "Matt Walton"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "hugo-el-capitan",
+      "name": "Hugo el Capitan",
+      "performers": [
+        "Matthew J. Harris"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "ian",
+      "name": "Ian",
+      "performers": [
+        "Will Meyers"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "isabella-brady",
+      "name": "Isabella Brady",
+      "performers": [
+        "Anna Eilinsfeld"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jacki",
+      "name": "Jacki",
+      "performers": [
+        "Devin Kessler"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jalen-wang",
+      "name": "Jalen Wang",
+      "performers": [
+        "John-Henry Hirozawa"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "janice",
+      "name": "Janice",
+      "performers": [
+        "Gemma Dawson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jasir",
+      "name": "Jasir",
+      "performers": [
+        "Jay Vigliucci"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jason-duval",
+      "name": "Jason Duval",
+      "performers": [
+        "Dylan Rourke"
+      ],
+      "creditsSection": "main",
+      "aliases": [
+        "Jason"
+      ],
+      "profileUrl": "https://www.rockstargames.com/VI/only-in-leonida/jason",
+      "sceneUrl": "https://gta6cut.com/wiki/jason-duval",
+      "note": "Oynanabilir iki ana karakterden biri. Leonida Keys’te Brian Heder için çalışır."
+    },
+    {
+      "id": "jaylah",
+      "name": "Jaylah",
+      "performers": [
+        "Heather Alicia Simms"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jenna-the-whisper",
+      "name": "Jenna the Whisper",
+      "performers": [
+        "Emily Dayton Evans"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jerry-turner",
+      "name": "Jerry Turner",
+      "performers": [
+        "RJ Brown"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "jimmy-de-santa",
+      "name": "Jimmy De Santa",
+      "performers": [
+        "Danny Tamberelli"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "joe-laurino",
+      "name": "Joe Laurino",
+      "performers": [
+        "Jimmy Palumbo"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "joey",
+      "name": "Joey",
+      "performers": [
+        "Michael S. King"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "judd-beaven",
+      "name": "Judd Beaven",
+      "performers": [
+        "Brian Hansbury"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "kai",
+      "name": "Kai",
+      "performers": [
+        "Michael Giese"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "kamal",
+      "name": "Kamal",
+      "performers": [
+        "Arron Lloyd"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "karim",
+      "name": "Karim",
+      "performers": [
+        "Rafi Silver"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "katerina-rosselli",
+      "name": "Katerina Rosselli",
+      "performers": [
+        "Edwina Rai"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "kd",
+      "name": "KD",
+      "performers": [
+        "Jordan J. Adams"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "kent-andrews",
+      "name": "Kent Andrews",
+      "performers": [
+        "Alex Emanuel"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "kenton-rees",
+      "name": "Kenton Rees",
+      "performers": [
+        "Machel Montano"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "kevin-kueh",
+      "name": "Kevin Kueh",
+      "performers": [
+        "Abraham Lim"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "kirk",
+      "name": "Kirk",
+      "performers": [
+        "Jim Burke"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "kodak-black",
+      "name": "Kodak Black",
+      "performers": [
+        "Himself"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "kordell-grant",
+      "name": "Kordell Grant",
+      "performers": [
+        "Michael Jai White"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "kyle-mckittrick",
+      "name": "Kyle McKittrick",
+      "performers": [
+        "Jared Canfield"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "lauren-the-whisper",
+      "name": "Lauren the Whisper",
+      "performers": [
+        "Kelsey Lea Jones"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "lavaughn",
+      "name": "Lavaughn",
+      "performers": [
+        "Will Cobbs"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "leif-aland",
+      "name": "Leif Åland",
+      "performers": [
+        "Edward Akrout"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "levi",
+      "name": "Levi",
+      "performers": [
+        "Matt Van Orden"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "lexy-campbell",
+      "name": "Lexy Campbell",
+      "performers": [
+        "Viviana Cleveland"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "linda",
+      "name": "Linda",
+      "performers": [
+        "Lisa Emery"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "little-sam",
+      "name": "Little Sam",
+      "performers": [
+        "Himself"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "liz-jackson",
+      "name": "Liz Jackson",
+      "performers": [
+        "Tifané Williams"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "lorena-caminos",
+      "name": "Lorena Caminos",
+      "performers": [
+        "Yadira Correa"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "lori-heder",
+      "name": "Lori Heder",
+      "performers": [
+        "Orlagh Cassidy"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "lucia-caminos",
+      "name": "Lucia Caminos",
+      "performers": [
+        "Manni L. Perez"
+      ],
+      "creditsSection": "main",
+      "aliases": [
+        "Lucia"
+      ],
+      "profileUrl": "https://www.rockstargames.com/VI/only-in-leonida/lucia",
+      "sceneUrl": "https://gta6cut.com/wiki/lucia-caminos",
+      "note": "Oynanabilir iki ana karakterden biri. Hikâyesi Leonida’da hapisten çıkışıyla başlar."
+    },
+    {
+      "id": "lucky",
+      "name": "Lucky",
+      "performers": [
+        "Jake Ryan Lozano"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "maleek-rivers",
+      "name": "Maleek Rivers",
+      "performers": [
+        "Tyreek Hill"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "mandy",
+      "name": "Mandy",
+      "performers": [
+        "Lexie Shoaibi"
+      ],
+      "creditsSection": "full",
+      "sceneUrl": "https://gta6cut.com/wiki/mandy"
+    },
+    {
+      "id": "manny-muscles",
+      "name": "Manny Muscles",
+      "performers": [
+        "Joshua Grosso"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "marcel",
+      "name": "Marcel",
+      "performers": [
+        "Donathan Walters"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "marco",
+      "name": "Marco",
+      "performers": [
+        "Roy Jackson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "marissa-tercio",
+      "name": "Marissa Tercio",
+      "performers": [
+        "Ali Hoffmann"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "marv",
+      "name": "Marv",
+      "performers": [
+        "Mandal Man"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "maryam-ansari",
+      "name": "Maryam Ansari",
+      "performers": [
+        "Pooya Mohseni"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "mattia-tauro",
+      "name": "Mattia Tauro",
+      "performers": [
+        "Massi Pregoni"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "megan-the-pillar",
+      "name": "Megan the Pillar",
+      "performers": [
+        "Cilda Shaur"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "mia-caminos",
+      "name": "Mia Caminos",
+      "performers": [
+        "Roselyn Sanchez"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "mitico-mario",
+      "name": "Mitico Mario",
+      "performers": [
+        "Bad Bunny"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "monali-a",
+      "name": "MonaLi$a",
+      "performers": [
+        "Ivana Barnes"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "monterossa",
+      "name": "Monterossa",
+      "performers": [
+        "Raymond Neil Hernandez"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "moses-mo-watkins",
+      "name": "Moses \"Mo\" Watkins",
+      "performers": [
+        "Aaron Morton"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "mother-dodo-yvonne",
+      "name": "Mother Dodo Yvonne",
+      "performers": [
+        "Kit Flanagan"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "natalie-the-pillar",
+      "name": "Natalie the Pillar",
+      "performers": [
+        "Grasie Mercedes"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "nathan-nate-bozer",
+      "name": "Nathan \"Nate\" Bozer",
+      "performers": [
+        "Brendan Sagalow"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "nayib",
+      "name": "Nayib",
+      "performers": [
+        "Christopher Tramantana"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "nicole-park",
+      "name": "Nicole Park",
+      "performers": [
+        "Sierra Katow"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "officer-gutierrez",
+      "name": "Officer Gutierrez",
+      "performers": [
+        "Luis Vega"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "officer-jackson",
+      "name": "Officer Jackson",
+      "performers": [
+        "Almeria Campbell"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "officer-miguel-castro",
+      "name": "Officer Miguel Castro",
+      "performers": [
+        "Gene Gabriel"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "omar-dawoud",
+      "name": "Omar Dawoud",
+      "performers": [
+        "Barzin Akhavan"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "pablo",
+      "name": "Pablo",
+      "performers": [
+        "Rob Raco"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "papa-audacity",
+      "name": "Papa Audacity",
+      "performers": [
+        "Brian Furey"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "parole-officer-walsh",
+      "name": "Parole Officer Walsh",
+      "performers": [
+        "Brian Dykstra"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "paulo-jimenez",
+      "name": "Paulo Jimenez",
+      "performers": [
+        "Mike Smith Rivera"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "peewees-squatter",
+      "name": "Peewees Squatter",
+      "performers": [
+        "Amen Igbinosun"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "peggy",
+      "name": "Peggy",
+      "performers": [
+        "Cheryl Stern"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "percy",
+      "name": "Percy",
+      "performers": [
+        "Anthony Robert Grasso"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "petra-navarro",
+      "name": "Petra Navarro",
+      "performers": [
+        "Elaine Del Valle"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "pilot-pete",
+      "name": "Pilot Pete",
+      "performers": [
+        "Carl Palmer"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "pineapples",
+      "name": "Pineapples",
+      "performers": [
+        "Danny Bolero"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "pooch",
+      "name": "Pooch",
+      "performers": [
+        "Ralph Adriel Johnson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "priscilla-pace",
+      "name": "Priscilla Pace",
+      "performers": [
+        "Oriana Lada"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "rafa-de-leon-navarro",
+      "name": "Rafa de León Navarro",
+      "performers": [
+        "Sebastian Montañez"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "raina-koleva",
+      "name": "Raina Koleva",
+      "performers": [
+        "Oksana Grishina"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "randy-kozlov",
+      "name": "Randy Kozlov",
+      "performers": [
+        "Serge Didenko"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "raul-bautista",
+      "name": "Raul Bautista",
+      "performers": [
+        "Manny Perez"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "raymond",
+      "name": "Raymond",
+      "performers": [
+        "Jaime Lincoln Smith"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "rhonda",
+      "name": "Rhonda",
+      "performers": [
+        "Holly Stevenson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "ricky",
+      "name": "Ricky",
+      "performers": [
+        "Sage Ftacek"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "rocky-chavez",
+      "name": "Rocky Chavez",
+      "performers": [
+        "Alain Uy"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "rodney",
+      "name": "Rodney",
+      "performers": [
+        "Luigi Sottile"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "rolo-cristobal",
+      "name": "Rolo Cristóbal",
+      "performers": [
+        "Jose Febus"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "roscoe",
+      "name": "Roscoe",
+      "performers": [
+        "Quaz Degraft"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "roxy-rashad",
+      "name": "Roxy Rashad",
+      "performers": [
+        "Krissy Celess"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "royce-jones",
+      "name": "Royce Jones",
+      "performers": [
+        "Charles S. Holt"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "sam",
+      "name": "Sam",
+      "performers": [
+        "Betsy Helmer"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "sam-the-bookie",
+      "name": "Sam the Bookie",
+      "performers": [
+        "Troy Hall"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "samantha",
+      "name": "Samantha",
+      "performers": [
+        "Valerie Chandler"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "santino",
+      "name": "Santino",
+      "performers": [
+        "Samuel Maria Gomez"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "sasha",
+      "name": "Sasha",
+      "performers": [
+        "Tianna Mendez"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "senator-camila-fuentes",
+      "name": "Senator Camila Fuentes",
+      "performers": [
+        "Annie Henk"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "sergeant-pete-galeki",
+      "name": "Sergeant Pete Galeki",
+      "performers": [
+        "Corey Sorenson"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "sexyy-red",
+      "name": "Sexyy Red",
+      "performers": [
+        "Herself"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "shanese",
+      "name": "Shanese",
+      "performers": [
+        "Latonia Phipps"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "shayna",
+      "name": "Shayna",
+      "performers": [
+        "Lindsey Akers"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "shirley-baker",
+      "name": "Shirley Baker",
+      "performers": [
+        "Carolee Carmello"
+      ],
+      "creditsSection": "full",
+      "aliases": [
+        "Shirley"
+      ],
+      "note": "Jason’ın Key Lento’daki komşusu. Bölüm 1’de rom ve scooter yan görevleriyle tanışılır.",
+      "profileUrl": "https://www.powerpyx.com/gta-6-shirley-character/",
+      "sceneUrl": "https://gta6cut.com/wiki/shirley"
+    },
+    {
+      "id": "sir-todd-bancroft",
+      "name": "Sir Todd Bancroft",
+      "performers": [
+        "Seán Mahon"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "sparky",
+      "name": "Sparky",
+      "performers": [
+        "Daniel Walton"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "stevie-j",
+      "name": "Stevie J",
+      "performers": [
+        "DJ Stevie J"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "terro",
+      "name": "Terro",
+      "performers": [
+        "G.K. Umeh"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "the-hitman",
+      "name": "The Hitman",
+      "performers": [
+        "Michael Hollick"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "the-pianist",
+      "name": "The Pianist",
+      "performers": [
+        "Scott Storch"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "tip-dollaz",
+      "name": "Tip Dollaz",
+      "performers": [
+        "Barron B. Bass"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "tyrone-russo",
+      "name": "Tyrone Russo",
+      "performers": [
+        "Taylor Novak"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "valentina",
+      "name": "Valentina",
+      "performers": [
+        "Josephine Phoenix"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "vicki",
+      "name": "Vicki",
+      "performers": [
+        "Taryn Manning"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "vinny-capsik",
+      "name": "Vinny Capsik",
+      "performers": [
+        "Roger Wayne"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "viper",
+      "name": "Viper",
+      "performers": [
+        "Maria Del Mar Gonzalez"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "vypertec-100",
+      "name": "Vypertec-100",
+      "performers": [
+        "Donald Chang"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "wax",
+      "name": "Wax",
+      "performers": [
+        "Cardo Got Wings"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "wyman",
+      "name": "Wyman",
+      "performers": [
+        "David Stishan"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "yago-jimenez",
+      "name": "Yago Jiménez",
+      "performers": [
+        "Victor Almanzar"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "yasmani-cabrera",
+      "name": "Yasmani Cabrera",
+      "performers": [
+        "Hiram Delgado"
+      ],
+      "creditsSection": "main"
+    },
+    {
+      "id": "yolanda",
+      "name": "Yolanda",
+      "performers": [
+        "Kai Heath"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "zaria-ri-ri-luckett",
+      "name": "Zaria \"Ri Ri\" Luckett",
+      "performers": [
+        "Brigitte Madera"
+      ],
+      "creditsSection": "full"
+    },
+    {
+      "id": "zeek",
+      "name": "Zeek",
+      "performers": [
+        "David J. Cork"
+      ],
+      "creditsSection": "full"
+    }
+  ]
+}

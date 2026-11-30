@@ -77,7 +77,8 @@
                                     <ComboBox x:Name="GameSelection" Width="170" SelectionChanged="OnGameSelection" Margin="0,0,8,0" />
                                     <TextBox x:Name="GameName" Width="205" VerticalContentAlignment="Center" Margin="0,0,8,0"
                                              ToolTip="Örneğin: GTA 5, GTA 6, Peppa Pig" />
-                                    <Button Content="Oyunu seç / ekle" Click="OnSelectGame" />
+                                    <Button Content="Oyunu seç / ekle" Click="OnSelectGame" Margin="0,0,8,0" />
+                                    <Button Content="GTA VI karakter kataloğu" Click="OnGtaCharacterCatalog" />
                                 </WrapPanel>
                                 <TextBlock x:Name="GameInfo" Style="{StaticResource HintText}" Margin="0,8,0,0" />
                                 <CheckBox x:Name="AutoGameLibrary"

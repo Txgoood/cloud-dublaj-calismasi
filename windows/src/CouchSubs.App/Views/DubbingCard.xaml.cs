@@ -266,6 +266,9 @@ public partial class DubbingCard : UserControl
         }
     }
 
+    private void OnGtaCharacterCatalog(object sender, RoutedEventArgs e) =>
+        new GtaCharacterCatalogWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
     private void OnAddCharacter(object sender, RoutedEventArgs e)
     {
         if (controller is null || string.IsNullOrWhiteSpace(CharacterName.Text)) return;
