@@ -11,13 +11,14 @@ namespace CouchSubs.Core.Dubbing;
 /// </summary>
 public static partial class SubtitleDialogue
 {
-    [GeneratedRegex(@"^[\s.•]*(?<name>[\p{L}][\p{L}\p{M}0-9 ._'-]{0,27})\s*:\s+(?<text>.+)$")]
+    [GeneratedRegex(@"^[\s.•]*(?<name>[\p{L}][\p{L}\p{M}0-9 ._’'-]{0,63})\s*:\s+(?<text>.+)$")]
     private static partial Regex NamePrefix();
 
     [GeneratedRegex(@"^\s*[-–—]\s*(?<text>.+)$")]
     private static partial Regex DialogueDash();
 
-    public static IReadOnlyList<SpokenLine> Parse(string original, string translated)
+    public static IReadOnlyList<SpokenLine> Parse(string original, string translated,
+        Func<string, bool>? knownSpeaker = null)
     {
         if (string.IsNullOrWhiteSpace(translated)) return [];
         var sourceLines = Lines(original);
@@ -39,7 +40,8 @@ public static partial class SubtitleDialogue
             var tr = trLines[i];
             string? speaker = null;
             var sourceNamed = NamePrefix().Match(source);
-            if (sourceNamed.Success && LooksLikeSpeaker(sourceNamed.Groups["name"].Value))
+            if (sourceNamed.Success && (LooksLikeSpeaker(sourceNamed.Groups["name"].Value) ||
+                knownSpeaker?.Invoke(sourceNamed.Groups["name"].Value) == true))
             {
                 speaker = sourceNamed.Groups["name"].Value.Trim();
                 source = sourceNamed.Groups["text"].Value;
@@ -63,7 +65,7 @@ public static partial class SubtitleDialogue
     {
         name = name.Trim();
         var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length > 3 || words.Length == 0) return false;
+        if (name.Length > 28 || words.Length > 3 || words.Length == 0) return false;
         // Bilinen karakter isimlerini normal yazımla da tanı.
         if (NameGender.Guess(name) is not null || VoiceCast.GenericSpeakerGroup(name) is not null) return true;
         // Oyunların etiket biçimi: tamamı büyük harf (örn. "UNKNOWN SOLDIER:").

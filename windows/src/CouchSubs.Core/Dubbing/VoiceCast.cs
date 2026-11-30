@@ -79,6 +79,7 @@ public sealed class VoiceCast
     public DubbingVoice? MaleNpcVoice { get; set; }
     public DubbingVoice? FemaleNpcVoice { get; set; }
     public DubbingVoice? UnknownNpcVoice { get; set; }
+    public bool UsesGtaCatalog { get; init; }
     [JsonIgnore] public bool ReserveGtaLeadVoices { get; init; }
 
     // Etiketsiz repliklerde sadece açık diyalog tiresi varsa dönüşümlü ses verilir.
@@ -159,6 +160,33 @@ public sealed class VoiceCast
     {
         var key = BuiltInKey(name);
         return Aliases.GetValueOrDefault(key, key);
+    }
+
+    public static VoiceCast CreateGtaCatalogCast()
+    {
+        var cast = new VoiceCast { UsesGtaCatalog = true, ReserveGtaLeadVoices = true };
+        foreach (var character in GtaCharacterCatalog.Embedded.Characters.OrderBy(c => c.Id, StringComparer.Ordinal))
+        {
+            var key = GtaCharacterCatalog.VoiceKey(character);
+            var group = character.Id switch
+            {
+                "brian-heder" or "cal" or "andrew-from-chuck-s" => CharacterGroup.Male,
+                "shirley-baker" or "andy" => CharacterGroup.Female,
+                _ => cast.GroupFor(key)
+            };
+            cast.Assignments.TryAdd(key, cast.LeadVoice(key) ?? cast.ChooseVoice(group));
+            if (group != CharacterGroup.Unknown) cast.Groups[key] = group;
+        }
+        return cast;
+    }
+
+    public string? ResolveGtaSpeechSpeaker(string? label, bool allowOcrCorrection)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var raw = SpeakerKey(label);
+        if (RemovedNames.Contains(raw) || Assignments.ContainsKey(raw)) return raw;
+        var catalogKey = GtaCharacterCatalog.MatchSpeaker(label, allowOcrCorrection);
+        return catalogKey is null ? null : SpeakerKey(catalogKey);
     }
 
     public bool CanLearn(string name)
@@ -278,7 +306,10 @@ public sealed class VoiceCast
         if (!string.IsNullOrWhiteSpace(line.Speaker))
         {
             var group = GenericSpeakerGroup(line.Speaker);
-            var key = SpeakerKey(line.Speaker);
+            var key = UsesGtaCatalog && group is null
+                ? ResolveGtaSpeechSpeaker(line.Speaker, allowOcrCorrection: true)
+                : SpeakerKey(line.Speaker);
+            if (key is null) return NpcVoice(CharacterGroup.Unknown);
             // Labels like WOMAN 1 and WOMAN 2 are distinct. A bare WOMAN label
             // cannot identify a different person in each scene.
             if (group is { } generic && !key.Any(char.IsDigit)) return NpcVoice(generic);
@@ -398,6 +429,7 @@ public sealed class VoiceCast
         MaleNpcVoice = MaleNpcVoice,
         FemaleNpcVoice = FemaleNpcVoice,
         UnknownNpcVoice = UnknownNpcVoice,
+        UsesGtaCatalog = UsesGtaCatalog,
         ReserveGtaLeadVoices = reserveGtaLeadVoices ?? ReserveGtaLeadVoices,
     };
 }

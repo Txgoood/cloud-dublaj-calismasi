@@ -39,6 +39,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Read timing setting without rebuilding translator or PS5 stream.</summary>
     public SubtitleTimingMode TimingMode { get; set; } = SubtitleTimingMode.Adaptive;
     public bool ShowInterfaceFallback { get; init; } = true;
+    public Func<string, bool>? KnownSpeaker { get; set; }
 
     public (string Source, string Translation)? LastPair { get; private set; }
     /// <summary>Son gösterilen çevirinin oyundaki altyazısının karedeki yeri.</summary>
@@ -245,6 +246,14 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             }
         }
         var lines = speech is null ? null : translator.SpokenLines(source, translated);
+        if (speech is not null && KnownSpeaker is { } known)
+        {
+            var catalogLines = SubtitleDialogue.Parse(source, translated, known);
+            if (catalogLines.Any(line => line.Speaker is { } name && known(name)) &&
+                (lines is not { Count: > 0 } || catalogLines.Count == lines.Count &&
+                    catalogLines.Where((line, index) => line.Speaker is not null && lines[index].Speaker is null).Any()))
+                lines = catalogLines;
+        }
         PairShown?.Invoke(source, translated);
         if (speech is not null)
         {

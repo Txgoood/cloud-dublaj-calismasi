@@ -8,22 +8,23 @@ namespace CouchSubs.Shell.Tests;
 public sealed class GameCastLibraryBackupTests
 {
     [Fact]
-    public void SwitchingToGtaConsolidatesLegacyMandyAndKeepsSubsequentManualVoice()
+    public void FirstGtaCatalogMigrationHidesAndPreservesTheLegacyCast()
     {
         var legacy = new VoiceCast();
-        legacy.Assign(DubbingVoice.Male2, "Mandy");
-        legacy.Assign(DubbingVoice.Female6, "MandV");
+        legacy.Assign(DubbingVoice.Female6, "Jason");
+        legacy.Assign(DubbingVoice.Male2, "Jasop");
         var settings = new DubbingSettings { GameCasts = new() { ["GTA 6"] = legacy } };
         var selected = GameCastLibrary.Switch(settings, "GTA 6");
-        Assert.Equal(DubbingVoice.Female6, Assert.Single(selected.Cast.Assignments).Value);
-        Assert.Equal(CharacterGroup.Female, selected.Cast.GroupFor("Mandy"));
-        var edited = selected.Cast.Copy(reserveGtaLeadVoices: true);
-        edited.Assign(DubbingVoice.Female5, "Mapdy");
-        var stored = GameCastLibrary.SaveCurrent(selected with { Cast = edited });
-        var roundTrip = GameCastLibrary.Switch(GameCastLibrary.Switch(stored, "Genel"), "GTA 6");
 
-        Assert.Equal(DubbingVoice.Female5, roundTrip.Cast.Assignments["MANDY"]);
-        Assert.Single(roundTrip.Cast.Assignments);
+        Assert.Equal(202, selected.Cast.Assignments.Count);
+        Assert.Equal(DubbingVoice.Male1, selected.Cast.Assignments["JASON"]);
+        Assert.DoesNotContain("JASOP", selected.Cast.Assignments.Keys);
+        Assert.Equal(DubbingVoice.Female6, selected.GtaCatalogLegacyCasts["GTA 6"].Assignments["JASON"]);
+        Assert.Equal(new[] { "Genel", "GTA 6" }, GameCastLibrary.Games(selected));
+        Assert.Same(selected, GameCastLibrary.InitializeGtaCatalog(selected));
+
+        var restored = GameCastLibrary.Switch(GameCastLibrary.Switch(selected, "Genel"), "GTA 6");
+        Assert.Equal(selected.Cast.Assignments, restored.Cast.Assignments);
     }
 
     [Fact]

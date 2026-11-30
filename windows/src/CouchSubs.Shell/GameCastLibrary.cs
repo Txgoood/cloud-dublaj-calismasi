@@ -72,7 +72,6 @@ public static class GameCastLibrary
             throw new InvalidDataException("Yedek karakter listesi veya ses değerleri geçersiz.");
 
         var name = backup.Game;
-        if (GameTitleDetector.Detect(name) == "GTA 6") cast.ConsolidateMandyAliases();
         var current = string.Equals(settings.ActiveGame, name, StringComparison.OrdinalIgnoreCase);
         var present = current || ArchivedCast(settings, name) is not null;
         if (present && !overwrite)
@@ -82,13 +81,14 @@ public static class GameCastLibrary
         {
             [name] = cast.Copy()
         };
-        return settings with
+        var restored = settings with
         {
             Cast = current ? cast.Copy() : settings.Cast,
             GameCasts = copies,
             DeletedGameLibraries = settings.DeletedGameLibraries
                 .Where(game => !string.Equals(game, name, StringComparison.OrdinalIgnoreCase)).ToArray()
         };
+        return current ? InitializeGtaCatalog(restored) : restored;
     }
 
     /// <summary>Delete one game's mapping, never delete global voices or translation models.</summary>
@@ -141,9 +141,21 @@ public static class GameCastLibrary
             FemaleNpcVoice = settings.Cast.FemaleNpcVoice,
             UnknownNpcVoice = settings.Cast.UnknownNpcVoice,
         };
-        if (GameTitleDetector.Detect(target) == "GTA 6" && next.ConsolidateMandyAliases())
-            saved[target] = next.Copy();
-        return settings with { ActiveGame = target, Cast = next, GameCasts = saved };
+        return InitializeGtaCatalog(settings with { ActiveGame = target, Cast = next, GameCasts = saved });
+    }
+
+    public static DubbingSettings InitializeGtaCatalog(DubbingSettings settings)
+    {
+        if (GameTitleDetector.Detect(settings.ActiveGame) != "GTA 6" || settings.Cast.UsesGtaCatalog)
+            return settings;
+
+        var games = new Dictionary<string, VoiceCast>(settings.GameCasts, StringComparer.OrdinalIgnoreCase);
+        var legacy = new Dictionary<string, VoiceCast>(settings.GtaCatalogLegacyCasts, StringComparer.OrdinalIgnoreCase);
+        if (settings.Cast.Assignments.Count > 0 || settings.Cast.SuggestedNames.Count > 0)
+            legacy.TryAdd(Normalize(settings.ActiveGame), settings.Cast.Copy());
+        var cast = VoiceCast.CreateGtaCatalogCast();
+        games[Normalize(settings.ActiveGame)] = cast.Copy();
+        return settings with { Cast = cast, GameCasts = games, GtaCatalogLegacyCasts = legacy };
     }
 
     public static DubbingSettings SaveCurrent(DubbingSettings settings)

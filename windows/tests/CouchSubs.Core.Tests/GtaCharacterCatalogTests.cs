@@ -32,4 +32,49 @@ public sealed class GtaCharacterCatalogTests
         Assert.False(andy.Matches("Andrew"));
         Assert.False(jason.Matches("Jasop"));
     }
+
+    [Theory]
+    [InlineData("Jason Duval", "JASOP")]
+    [InlineData("Jason", "JASDN")]
+    [InlineData("Brian Heder", "BRİAN")]
+    [InlineData("Brian", "BRIAP")]
+    [InlineData("Shirley Baker", "SHINLEY")]
+    [InlineData("Shirley", "SHIILEY")]
+    [InlineData("Andrew from Chuck's", "AHDREW")]
+    [InlineData("Andrew", "ANAREW")]
+    public void CatalogAliasesAndUniqueOcrCorrectionsUseOnePersistentVoice(string canonical, string observed)
+    {
+        var cast = VoiceCast.CreateGtaCatalogCast();
+        var first = cast.VoiceFor(new SpokenLine("Hello.", "Merhaba.", canonical), out var assignedOriginal);
+        var later = cast.VoiceFor(new SpokenLine("Hello again.", "Tekrar merhaba.", observed), out var assignedVariant);
+        Assert.Equal(first, later);
+        Assert.False(assignedOriginal);
+        Assert.False(assignedVariant);
+        Assert.Equal(202, cast.Assignments.Count);
+    }
+
+    [Fact]
+    public void AmbiguityAndNonSpeakerMentionsNeverEnrollAnotherCharacter()
+    {
+        Assert.Null(GtaCharacterCatalog.MatchSpeaker("BRIAA", allowOcrCorrection: true));
+        Assert.Null(GtaCharacterCatalog.MatchSpeaker("SHIFLE", allowOcrCorrection: true));
+        Assert.Equal("BRIANA", GtaCharacterCatalog.MatchSpeaker("BRIANA", allowOcrCorrection: true));
+        var lines = SubtitleDialogue.Parse("Hey Jason, wait!", "Hey Jason, bekle!",
+            label => GtaCharacterCatalog.MatchSpeaker(label) is not null);
+        Assert.Null(Assert.Single(lines).Speaker);
+        var cast = VoiceCast.CreateGtaCatalogCast();
+        cast.VoiceFor(new SpokenLine("Hello.", "Merhaba.", "Unknown Stranger"), out var assigned);
+        Assert.False(assigned);
+        Assert.Equal(202, cast.Assignments.Count);
+    }
+
+    [Fact]
+    public void CatalogReadsAnExactMixedCaseSpeakerLabelAndKeepsTheSpokenText()
+    {
+        var line = Assert.Single(SubtitleDialogue.Parse(
+            "Andrew from Chuck's: Ready?", "Andrew from Chuck's: Hazır mısın?",
+            label => GtaCharacterCatalog.MatchSpeaker(label) is not null));
+        Assert.Equal("Andrew from Chuck's", line.Speaker);
+        Assert.Equal("Hazır mısın?", line.Turkish);
+    }
 }

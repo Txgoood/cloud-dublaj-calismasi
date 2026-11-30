@@ -126,14 +126,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         console = store.Load<RegisteredConsole>(StoreKeys.Console);
         tv = store.Load<LgTv>(StoreKeys.Tv);
         settings = settingsStore.Load();
-        if (GameTitleDetector.Detect(settings.Dubbing.ActiveGame) == "GTA 6")
+        var dubbing = GameCastLibrary.InitializeGtaCatalog(settings.Dubbing);
+        if (!ReferenceEquals(dubbing, settings.Dubbing))
         {
-            var cast = settings.Dubbing.Cast.Copy();
-            if (cast.ConsolidateMandyAliases())
-            {
-                settings = settings with { Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast }) };
-                settingsStore.Save(settings);
-            }
+            settings = settings with { Dubbing = dubbing };
+            settingsStore.Save(settings);
         }
         var ready = settings.Source == GameSource.Pc || accountId is not null && console is not null && tv is not null && store.Load<string>(StoreKeys.TvKey) is not null;
         step = ready ? OnboardingStep.Done : OnboardingStep.Welcome;
@@ -1388,7 +1385,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             IsPcMode ? new ReadScheduler(deepEvery: 6) : new ReadScheduler())
         {
             TimingMode = settings.Style.Timing,
-            ShowInterfaceFallback = !(IsPcMode && worldReader is not null)
+            ShowInterfaceFallback = !(IsPcMode && worldReader is not null),
+            KnownSpeaker = label => settings.Dubbing.Cast.UsesGtaCatalog &&
+                GtaCharacterCatalog.MatchSpeaker(label) is not null
         };
         built.PairShown += (source, translation) =>
         {
@@ -2169,6 +2168,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (string.IsNullOrWhiteSpace(english)) return;
         var cast = ActiveVoiceCast(settings.Dubbing);
         var speaker = DialogueNameCandidates.ExplicitSpeaker(english);
+        if (cast.UsesGtaCatalog)
+        {
+            var match = cast.ResolveGtaSpeechSpeaker(speaker, allowOcrCorrection: true);
+            if (match is not null && cast.ObserveSpeaker(match, DateTimeOffset.UtcNow))
+                Settings = settings with { Dubbing = GameCastLibrary.SaveCurrent(settings.Dubbing with { Cast = cast }) };
+            return;
+        }
         if (speaker is not null && settings.Source == GameSource.Ps5 && settings.Dubbing.AutoSpeakerTracking &&
             cast.VoiceSupportedCandidate(speaker, services.SpeakerDetector?.Latest) is { } target)
             voiceMergeHint = (cast.SpeakerKey(speaker), target, Environment.TickCount64);
@@ -2318,6 +2324,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             else if (recent is
                 { Name: not null, Source: SpeakerIdentitySource.VoiceEmbedding, Confidence: >= 0.83f })
                 candidate = recent.Name;
+        }
+
+        if (settings.Dubbing.Cast is { UsesGtaCatalog: true } catalog)
+        {
+            // Voice-only evidence must already identify a catalog character.
+            // Anonymous model IDs and weak matches never create a catalog link.
+            candidate = recent is { Source: SpeakerIdentitySource.VoiceEmbedding, Confidence: >= 0.90f and <= 1f } &&
+                string.Equals(candidate, recent.Name, StringComparison.OrdinalIgnoreCase)
+                ? catalog.ResolveGtaSpeechSpeaker(candidate, allowOcrCorrection: false) : null;
         }
 
         if (candidate is not null)

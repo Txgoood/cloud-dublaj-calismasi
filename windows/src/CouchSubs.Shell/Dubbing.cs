@@ -68,6 +68,7 @@ public sealed record DubbingSettings
     public VoiceCast Cast { get; init; } = new();
     /// <summary>Karakterler oyun adına göre ayrılır, oyun başına sınırsız giriş saklanabilir.</summary>
     public string ActiveGame { get; init; } = "Genel";
+    public Dictionary<string, VoiceCast> GtaCatalogLegacyCasts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public string[] DeletedGameLibraries { get; init; } = [];
     public Dictionary<string, VoiceCast> GameCasts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
