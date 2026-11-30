@@ -48,12 +48,18 @@ internal sealed class GtaSpeakerEncoder : IDisposable
                 name.Equals("onnxruntime", StringComparison.OrdinalIgnoreCase) ? handle : IntPtr.Zero);
             var (session, gpu, _) = OptionalGpuSessionFactory.Open(absoluteModel, true,
                 OptionalGpuSessionFactory.ParseDeviceId(Environment.GetEnvironmentVariable(OptionalGpuSessionFactory.DeviceIdVariable)));
-            if (gpu) directMl = session;
+            if (gpu)
+            {
+                directMl = session;
+                // Materialize the fixed two-second graph before the worker sends
+                // its ready message. Its first real PCM packet has a shorter timeout.
+                ExtractGpu(session, new float[32000]);
+            }
             else session.Dispose();
         }
         catch (Exception error) when (error is DllNotFoundException or BadImageFormatException or
             InvalidOperationException or OnnxRuntimeException or EntryPointNotFoundException)
-        { /* Native CPU recognition remains available when DirectML cannot start. */ }
+        { DisableGpu(); /* Native CPU recognition remains available when DirectML cannot start. */ }
     }
 
     public float[] Extract(float[] samples)
