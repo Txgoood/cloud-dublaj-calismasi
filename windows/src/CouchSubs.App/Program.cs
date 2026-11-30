@@ -13,9 +13,15 @@ public static class Program
     [STAThread]
     public static void Main()
     {
-        if (Environment.GetCommandLineArgs().Skip(1).SequenceEqual(["--speaker-worker"]))
+        var args = Environment.GetCommandLineArgs()[1..];
+        if (args is ["--speaker-worker"])
         {
             Environment.ExitCode = Services.IsolatedSpeakerWorker.Run();
+            return;
+        }
+        if (args is ["--gta-speaker-reference", var action, var bank, var character, .. var waves])
+        {
+            Environment.ExitCode = Services.GtaSpeakerReferenceImport.Run(action, character, waves, bank);
             return;
         }
         VelopackApp.Build().Run();

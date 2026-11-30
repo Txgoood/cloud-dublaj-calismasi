@@ -22,11 +22,14 @@ produce the bundled libraries, is available at https://github.com/yorulmazsinan/
 | .NET runtime (Mac TV install helper, Native AOT) | MIT | https://github.com/dotnet/runtime |
 | pocket-tts (Turkish dubbing voice engine, unmodified release binary; includes xn-ptts, Apache-2.0, and SentencePiece, Apache-2.0) | MIT, Copyright (c) Kyutai | https://github.com/kyutai-labs/pocket-tts |
 
+Windows additionally bundles NVorbis (MIT, Copyright © 2020 Andrew Ward) to decode
+Ogg Vorbis reference audio locally. Source: https://github.com/NVorbis/NVorbis.
+
 Samsung developer CA certificates (`vd_tizen_dev_author_ca`, `author_ca`, `vd_tizen_dev_public2`, `public2`) are
 redistributed unmodified from Tizen Studio, solely so that the TV app can be signed for the user's own Samsung TV. They
 are the property of Samsung Electronics Co., Ltd. and are not covered by the CouchSubs license.
 
-MIT License text (TizenSdb.Core, Apps2Samsung): Permission is hereby granted, free of charge, to any person obtaining a
+MIT License text (TizenSdb.Core, Apps2Samsung, NVorbis): Permission is hereby granted, free of charge, to any person obtaining a
 copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction,
 including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
 of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:

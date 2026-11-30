@@ -30,6 +30,14 @@
                 <TextBlock x:Name="Performer" Margin="0,8,0,0" TextWrapping="Wrap" />
                 <TextBlock x:Name="Aliases" Margin="0,6,0,0" TextWrapping="Wrap" />
                 <TextBlock x:Name="Note" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <TextBlock x:Name="ProfileStatus" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                <WrapPanel x:Name="ReferenceActions" Margin="0,8,0,0">
+                    <Button Content="Ses Örneği Ekle" Click="OnAddReference" Margin="0,0,6,6" />
+                    <Button Content="Canlı Ses Yakala" Click="OnCaptureReference" Margin="0,0,6,6" />
+                    <Button Content="Ses Profilini Test Et" Click="OnTestReference" Margin="0,0,6,6" />
+                    <Button Content="Profili Yenile" Click="OnReplaceReference" Margin="0,0,6,6" />
+                    <Button Content="Ses Profilini Sil" Click="OnForgetReference" Margin="0,0,6,6" />
+                </WrapPanel>
                 <WrapPanel Margin="0,12,0,0">
                     <Button x:Name="ProfileLink" Margin="0,0,6,6" Content="Profil ve görseller" Click="OnOpenLink" />
                     <Button x:Name="SceneLink" Margin="0,0,0,6" Content="Oyun sahneleri" Click="OnOpenLink" />
@@ -38,7 +46,9 @@
         </ScrollViewer>
         <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0">
             <Button x:Name="CreditsLink" Margin="0,0,6,0" Content="Rockstar jeneriği" Click="OnOpenLink" />
-            <Button x:Name="DialogueLink" Content="Sesli diyalog arşivi" Click="OnOpenLink" />
+            <Button x:Name="DialogueLink" Content="Sesli diyalog arşivi" Click="OnOpenLink" Margin="0,0,6,0" />
+            <Button Content="Ses profillerini yedekle" Click="OnBackupReferences" Margin="0,0,6,0" />
+            <Button Content="Ses profillerini geri yükle" Click="OnRestoreReferences" />
         </WrapPanel>
     </Grid>
 </Window>

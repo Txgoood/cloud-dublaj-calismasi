@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -15,7 +16,8 @@ namespace CouchSubs.App.Services;
 /// </summary>
 internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
 {
-    public static bool ExplicitlyEnabled =>
+    private static readonly bool HasReferenceBank = File.Exists(GtaReferenceSpeakerBank.DefaultPath);
+    public static bool ExplicitlyEnabled => HasReferenceBank ||
         string.Equals(Environment.GetEnvironmentVariable("COUCHSUBS_ENABLE_ISOLATED_SPEAKER"), "1", StringComparison.Ordinal);
     private readonly object gate = new();
     private readonly SpeakerWorkerCircuitBreaker breaker = new();
@@ -226,11 +228,20 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                             {
                                 if (frame.Scope == scope && !token.IsCancellationRequested)
                                 {
-                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence);
+                                    var reference = document.RootElement.TryGetProperty("reference", out var flag) &&
+                                        flag.ValueKind == JsonValueKind.True;
+                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence, reference);
                                     latestAt = Environment.TickCount64;
                                 }
                             }
                         }
+                    }
+                    if (document.RootElement.TryGetProperty("confidence", out var observation) &&
+                        observation.ValueKind == JsonValueKind.Number &&
+                        speaker.ValueKind != JsonValueKind.String)
+                    {
+                        lock (gate)
+                            if (frame.Scope == scope) latestAt = 0;
                     }
                     breaker.ReportSuccess();
                 }

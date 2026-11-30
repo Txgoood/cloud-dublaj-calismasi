@@ -9,7 +9,10 @@ namespace CouchSubs.Core.Dubbing;
 /// <summary>Dublajda seslendirilecek bir cümle (Mac: CouchSubsCore/Dubbing/SpeechScript.swift).</summary>
 /// <param name="Speaker">Altyazıdaki konuşmacı etiketi ("KRATOS: " → "KRATOS"); etiket yoksa null.</param>
 /// <param name="NewTurn">Diyalog tiresiyle başlayan yeni konuşma: etiketsiz satırlarda konuşan değişti demektir.</param>
-public sealed record SpokenLine(string English, string Turkish, string? Speaker = null, bool NewTurn = false);
+public sealed record SpokenLine(string English, string Turkish, string? Speaker = null, bool NewTurn = false)
+{
+    public bool IdentifiedByAudio { get; init; }
+}
 
 /// <summary>Pocket TTS Turkish'in duygu etiketleri; etiketsiz cümle düz okunur.</summary>
 public enum SpeechEmotion { Happy, Sad, Angry, Surprised, Calm }

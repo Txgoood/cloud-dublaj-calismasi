@@ -180,6 +180,10 @@ public sealed class VoiceCast
         return cast;
     }
 
+    public static bool IsAnonymousSpeaker(string? name) => name is { Length: > 4 } &&
+        name.StartsWith("Ses ", StringComparison.OrdinalIgnoreCase) &&
+        int.TryParse(name.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0;
+
     public string? ResolveGtaSpeechSpeaker(string? label, bool allowOcrCorrection)
     {
         if (string.IsNullOrWhiteSpace(label)) return null;
@@ -306,7 +310,7 @@ public sealed class VoiceCast
         if (!string.IsNullOrWhiteSpace(line.Speaker))
         {
             var group = GenericSpeakerGroup(line.Speaker);
-            var key = UsesGtaCatalog && group is null
+            var key = UsesGtaCatalog && group is null && !(line.IdentifiedByAudio && IsAnonymousSpeaker(line.Speaker))
                 ? ResolveGtaSpeechSpeaker(line.Speaker, allowOcrCorrection: true)
                 : SpeakerKey(line.Speaker);
             if (key is null) return NpcVoice(CharacterGroup.Unknown);

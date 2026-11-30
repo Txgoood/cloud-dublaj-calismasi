@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Diagnostics;
 using System.Threading.Channels;
 using CouchSubs.Core.Dubbing;
@@ -18,6 +20,19 @@ internal sealed class SherpaSpeakerService(string? overrideModelPath = null) : I
     public static string ModelPath => Path.Combine(AppContext.BaseDirectory, "speaker",
         "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx");
     public static bool IsBundled => File.Exists(ModelPath);
+    [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode)]
+    private static extern uint GetShortPathName(string path, StringBuilder shortPath, uint capacity);
+
+    internal static string NativeModelPath(string fullPath)
+    {
+        if (fullPath.All(char.IsAscii)) return fullPath;
+        var buffer = new StringBuilder(4096);
+        var length = GetShortPathName(fullPath, buffer, (uint)buffer.Capacity);
+        var shortPath = buffer.ToString();
+        if (length is > 0 and < 4096 && shortPath.All(char.IsAscii)) return shortPath;
+        throw new IOException("Ses modeli yolu yerel ses motoruyla uyumlu değil.");
+    }
+
     private string LocalModelPath => overrideModelPath ?? ModelPath;
     private int modelReady;
     public bool ModelReady => Volatile.Read(ref modelReady) == 1;
@@ -101,7 +116,7 @@ internal sealed class SherpaSpeakerService(string? overrideModelPath = null) : I
         {
             var cfg = new SpeakerEmbeddingExtractorConfig
             {
-                Model = LocalModelPath, NumThreads = 1, Debug = 0, Provider = "cpu"
+                Model = NativeModelPath(LocalModelPath), NumThreads = 1, Debug = 0, Provider = "cpu"
             };
             using var extractor = new SpeakerEmbeddingExtractor(cfg);
             if (extractor.Dim <= 0) return;

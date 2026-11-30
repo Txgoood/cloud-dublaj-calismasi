@@ -108,6 +108,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private double updateProgress;
     private string? updateError;
     private (string Name, string Target, long ObservedAt)? voiceMergeHint;
+    private (string Key, float Score, long Time)? lastReferenceSpeaker;
     private bool dubbingDownloading;
     private double dubbingProgress;
     private string? dubbingError;
@@ -223,6 +224,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (gameChanged)
             {
                 voiceMergeHint = null;
+                lastReferenceSpeaker = null;
                 speakerTurnGuard.Reset();
                 multiSpeakerTracker.Reset();
                 services.SpeakerDetector?.ConfigureGame(value.Dubbing.ActiveGame);
@@ -2054,7 +2056,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 : $"Ses tamponu: {audioHealth.DroppedSamples} atılan örnek · " +
                   $"{audioHealth.UnderrunSamples} boş okuma · " +
                   (audioHealth.BacklogWarning ? "gecikme riski" : "kuyruk normal");
+            var latest = lastReferenceSpeaker;
+            var speaker = settings.Dubbing.Cast.UsesGtaCatalog && latest is { } named &&
+                Environment.TickCount64 - named.Time < 10_000
+                ? GtaCharacterCatalog.Embedded.Characters.FirstOrDefault(character => GtaCharacterCatalog.VoiceKey(character) == named.Key)?.Name
+                : null;
             return $"{health.Level}: {health.Summary}" + Environment.NewLine +
+                (speaker is null ? "" : $"Sesinden tanınan karakter · {speaker} · skor %{latest!.Value.Score * 100:F1}" + Environment.NewLine) +
                 $"TTS ort.: {latency.AverageMs:F0} ms · en yüksek: {latency.PeakMs} ms · " +
                 $"yavaş işlem: {latency.SlowCalls}" + Environment.NewLine +
                 $"Kuyruk: {timing.PendingLines}/{Dubber.Backlog} · geciken: {dubber?.LateLines ?? 0} · " +
@@ -2330,15 +2338,20 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         {
             // Voice-only evidence must already identify a catalog character.
             // Anonymous model IDs and weak matches never create a catalog link.
-            candidate = recent is { Source: SpeakerIdentitySource.VoiceEmbedding, Confidence: >= 0.90f and <= 1f } &&
+            candidate = VoiceCast.IsAnonymousSpeaker(candidate) ? candidate :
+                recent is { Source: SpeakerIdentitySource.VoiceEmbedding, Confidence: >= 0.90f and <= 1f } &&
                 string.Equals(candidate, recent.Name, StringComparison.OrdinalIgnoreCase)
-                ? catalog.ResolveGtaSpeechSpeaker(candidate, allowOcrCorrection: false) : null;
+                    ? catalog.ResolveGtaSpeechSpeaker(candidate, allowOcrCorrection: false) : null;
         }
+
+        if (candidate is not null && recent is { FromReferenceBank: true } reference &&
+            lines.Any(line => string.IsNullOrWhiteSpace(line.Speaker)))
+            lastReferenceSpeaker = (candidate, reference.Confidence, Environment.TickCount64);
 
         if (candidate is not null)
             MakeDubber()?.Speak(lines.Select(line =>
                 string.IsNullOrWhiteSpace(line.Speaker)
-                    ? line with { Speaker = candidate } : line).ToArray(), canStart);
+                    ? line with { Speaker = candidate, IdentifiedByAudio = true } : line).ToArray(), canStart);
         else
             MakeDubber()?.Speak(lines, canStart);
     }

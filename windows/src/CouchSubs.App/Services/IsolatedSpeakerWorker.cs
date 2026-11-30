@@ -34,7 +34,7 @@ internal static class IsolatedSpeakerWorker
             }
             var config = new SpeakerEmbeddingExtractorConfig
             {
-                Model = model, NumThreads = 1, Debug = 0, Provider = "cpu"
+                Model = SherpaSpeakerService.NativeModelPath(model), NumThreads = 1, Debug = 0, Provider = "cpu"
             };
             using var extractor = new SpeakerEmbeddingExtractor(config);
             if (extractor.Dim <= 0)
@@ -43,6 +43,22 @@ internal static class IsolatedSpeakerWorker
                 return 3;
             }
             var registry = new HybridSpeakerRegistry();
+            var references = new GtaReferenceSpeakerBank();
+            string? refinementId = null;
+            var refinementPath = GtaReferenceSpeakerBank.DefaultPath + ".refined";
+            if (File.Exists(GtaReferenceSpeakerBank.DefaultPath))
+            {
+                try
+                {
+                    var referenceModelHash = GtaReferenceSpeakerBank.ModelHash(model);
+                    references = GtaReferenceSpeakerBank.Load(GtaReferenceSpeakerBank.DefaultPath, referenceModelHash, extractor.Dim);
+                    refinementId = referenceModelHash + ":" + GtaReferenceSpeakerBank.ModelHash(GtaReferenceSpeakerBank.DefaultPath);
+                    if (File.Exists(refinementPath))
+                        references = GtaReferenceSpeakerBank.Load(refinementPath, refinementId, extractor.Dim);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                { /* An invalid local reference file must not disable game learning. */ }
+            }
             var memory = new GameSpeakerMemory(GameSpeakerMemory.DefaultDirectory);
             string? activeGame = null;
             var samples = new float[32000];
@@ -63,6 +79,7 @@ internal static class IsolatedSpeakerWorker
                     registry.Reset();
                     memory.Load(activeGame, registry);
                     count = 0;
+                    references.ResetContinuity();
                 }
                 if (packet.ForgetGame)
                 {
@@ -98,6 +115,7 @@ internal static class IsolatedSpeakerWorker
                 if (!packet.Speech)
                 {
                     count = 0;
+                    references.ResetContinuity();
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
                     continue;
                 }
@@ -127,14 +145,21 @@ internal static class IsolatedSpeakerWorker
                     {
                         var vector = extractor.Compute(stream);
                         var before = registry.Count;
-                        var result = registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
+                        var revision = references.Revision;
+                        var result = (GtaReferenceSpeakerBank.AppliesTo(activeGame) ? references.Match(vector, allowRefinement: true, Environment.TickCount64) : null)
+                            ?? registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
                         identity = result;
+                        if (refinementId is not null && revision != references.Revision)
+                        {
+                            try { references.Save(refinementPath, refinementId); }
+                            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                        }
                         if (registry.Count != before)
                             memory.Save(activeGame, registry);
                     }
                     count = 0;
                 }
-                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence });
+                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence, reference = identity?.FromReferenceBank == true });
             }
             return 0;
         }
