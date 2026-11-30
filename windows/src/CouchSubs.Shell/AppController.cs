@@ -83,6 +83,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private readonly PcScreenScanPolicy pcScanPolicy = new();
     private int pcFullCaptureInterval = 500;
     private readonly List<CropRegion> changedWorldRegions = [];
+    private readonly Dictionary<ScreenTranslation.Item, long> worldItemChanges = [];
     private Frame? latestScreenFrame;
     private ScreenOverlay? worldOverlay;
     private int worldRevision;
@@ -775,6 +776,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private sealed record PcOverlay(IReadOnlyList<ScreenTranslation.Item> Items, string Display, long Until);
     private const int WorldOverlayDuration = 9000;
     private const int WorldOverlayRenewalMargin = 2000;
+    private const int WorldOverlayChangeConfirmation = 250;
     private PcCaption? pcCaption;
     private PcOverlay? pcOverlay;
     private bool pcOverlayOwnedCaption;
@@ -884,6 +886,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void ClearWorldOverlay()
     {
         worldOverlay = null;
+        worldItemChanges.Clear();
         pcOverlay = null;
         server.ClearScreen(obsOnly: IsPcMode);
         if (IsPcMode) PcWorldTextClear?.Invoke();
@@ -976,8 +979,24 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             }
         }
         if (worldOverlay is not { } automatic) return;
-        var remainingItems = KeepCurrentItems(automatic.Frame, automatic.Items, pipeline?.CurrentSubtitle);
-        if (remainingItems.Count == automatic.Items.Count)
+        var subtitle = pipeline?.CurrentSubtitle;
+        var latest = Volatile.Read(ref latestScreenFrame);
+        if (latest is null) return;
+        var changed = new List<ScreenTranslation.Item>();
+        var remainingItems = automatic.Items.Where(item =>
+        {
+            if (ScreenTranslation.IsActiveSubtitle(new TextLine(item.Source, item.Box), subtitle)) return false;
+            if (ScreenTranslation.SameTextRegion(automatic.Frame, latest, item.Box))
+            {
+                worldItemChanges.Remove(item);
+                return true;
+            }
+            if (worldItemChanges.TryAdd(item, now) || now - worldItemChanges[item] < WorldOverlayChangeConfirmation)
+                return true;
+            changed.Add(item);
+            return false;
+        }).ToArray();
+        if (remainingItems.Length == automatic.Items.Count)
         {
             // The current full frame still contains these labels. Renew their display
             // lifetime without scheduling OCR or asking the translator again.
@@ -985,24 +1004,29 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 PublishOverlay(remainingItems, WorldOverlayDuration, true, displayed.Display);
             return;
         }
-        foreach (var removed in automatic.Items.Except(remainingItems))
+        foreach (var removed in changed)
         {
-            if (IsCurrentTextRegion(automatic.Frame, removed.Box)) continue;
             var box = removed.Box;
             var padding = Math.Max(.02, box.Bottom - box.Top);
             var area = new CropRegion(Math.Max(0, box.Top - padding), Math.Min(1, box.Bottom + padding),
                 Math.Max(0, box.Left - .04), Math.Min(1, box.Right + .09));
             if (!changedWorldRegions.Contains(area) && changedWorldRegions.Count < 5) changedWorldRegions.Add(area);
         }
-        if (remainingItems.Count == 0) ClearWorldOverlay();
+        if (remainingItems.Length == 0) ClearWorldOverlay();
         else
         {
+            var pending = remainingItems.ToHashSet();
+            foreach (var item in worldItemChanges.Keys.Where(item => !pending.Contains(item)).ToArray())
+                worldItemChanges.Remove(item);
             worldOverlay = automatic with { Items = remainingItems };
             PublishOverlay(remainingItems, WorldOverlayDuration, IsPcMode, settings.PcDisplayId);
         }
-        Interlocked.Increment(ref worldRevision);
-        worldScanWork?.Cancel();
-        Volatile.Write(ref fastCaptureUntil, now + 500);
+        if (changed.Count > 0)
+        {
+            Interlocked.Increment(ref worldRevision);
+            worldScanWork?.Cancel();
+            Volatile.Write(ref fastCaptureUntil, now + 500);
+        }
     }
 
     /// <summary>Kurulumu baştan başlatır (kayıtlı her şeyi siler).</summary>
@@ -1237,6 +1261,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         worldReader = null;
         worldTranslator = null;
         worldOverlay = null;
+        worldItemChanges.Clear();
         changedWorldRegions.Clear();
         Volatile.Write(ref fastCaptureUntil, 0);
         server.ClearScreen();
@@ -1594,7 +1619,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (pc && regions is null && !quickRead) nextDetailedPcScan = now.AddSeconds(6);
         var englishToTurkish = EnglishToTurkishScreen;
         var revision = Volatile.Read(ref worldRevision);
-        var previousOverlay = worldOverlay;
         bool IsCurrentScan() => revision == Volatile.Read(ref worldRevision);
         TextLine? CurrentSubtitle() => pipeline?.CurrentSubtitle;
         _ = Task.Run(async () =>
@@ -1638,14 +1662,23 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             {
                 if (cancellation.IsCancellationRequested || screenWork is not null ||
                     DateTime.UtcNow < screenShownUntil || !IsCurrentScan()) return;
-                if (complete) changedWorldRegions.Clear();
                 var visible = KeepCurrentItems(frame, items, CurrentSubtitle());
-                RecordScreenTranslations(scope, visible);
-                if ((!complete || regions is not null || quickRead) && previousOverlay is { } previous)
+                var readItems = visible;
+                if (worldOverlay is { } previous)
                 {
+                    // Keep the snapshot that established the visible text while a brief
+                    // contrast change is still being checked against it.
+                    if (worldItemChanges.Count > 0) return;
                     var unchanged = KeepCurrentItems(previous.Frame, previous.Items, CurrentSubtitle())
                         .Where(item => ScreenTranslation.SameTextRegion(previous.Frame, frame, item.Box)).ToArray();
                     visible = ScreenTranslation.MergeOverlayItems(visible, unchanged);
+                }
+                if (complete)
+                {
+                    changedWorldRegions.Clear();
+                    // Progressive OCR can briefly report a broken fragment that
+                    // a later result replaces. Learn from the completed scan.
+                    RecordScreenTranslations(scope, readItems.Where(visible.Contains).ToArray());
                 }
                 if (visible.Count == 0)
                 {

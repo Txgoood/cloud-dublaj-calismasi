@@ -309,7 +309,7 @@ public static class NameGender
         "jaskier", "alexios", "bayek", "ezio", "altair", "connor", "edward", "arthur", "dutch", "john", "micah", "hosea",
         "nathan", "nate", "drake", "sully", "jin", "khotun", "deacon", "boozer", "james", "robert", "michael", "william",
         "david", "richard", "joseph", "thomas", "charles", "daniel", "matthew", "anthony", "mark", "paul", "steven",
-        "andrew", "kenneth", "kevin", "brian", "george", "jack", "jacob", "luke", "max", "father", "dad", "boy", "king",
+        "andrew", "kenneth", "kevin", "brian", "arnold", "cal", "george", "jack", "jacob", "luke", "max", "father", "dad", "boy", "king",
         "prince", "lord", "sir", "man", "brother", "uncle", "grandpa", "son", "husband", "soldier", "guard", "captain",
         "commander", "general",
     };

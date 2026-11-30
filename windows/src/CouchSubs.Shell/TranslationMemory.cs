@@ -104,7 +104,9 @@ public sealed partial class FileTranslationMemory : ITranslationMemory
     public void Record(TranslationMemoryLine line)
     {
         if (!line.Source.Any(char.IsLetter) || !line.Translation.Any(char.IsLetter) ||
-            TextMatch.Normalize(line.Source) == TextMatch.Normalize(line.Translation)) return;
+            TextMatch.Normalize(line.Source) == TextMatch.Normalize(line.Translation) ||
+            line.Source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Any(word => OcrNoise.Score(word) < 0))
+            return;
 
         var key = Key.For(line.Scope, line.Source).Equivalent();
         lock (pendingGate)

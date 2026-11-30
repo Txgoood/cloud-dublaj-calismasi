@@ -39,6 +39,7 @@ public sealed class TranslationMemoryTests : IDisposable
         memory.Record(new(Gta, "Do turn left.", "Sola dön."));
         memory.Record(new(Gta, "Don’t turn right.", "Sağa dönme."));
         memory.Record(new(Gta, "Jason", "Jason"));
+        memory.Record(new(Gta, "Arnold: Do you see the CeSAReiVJütt'h?", "Arnold: Onu görüyor musun?"));
         await memory.FlushAsync();
 
         var reopened = new FileTranslationMemory(FilePath);

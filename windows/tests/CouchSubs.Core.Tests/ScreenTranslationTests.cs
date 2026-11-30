@@ -25,6 +25,27 @@ public class ScreenTranslationTests
     }
 
     [Fact]
+    public void PhoneMessageKeepsItsFullTranslationWhenTheNextReadOnlyFindsAFragment()
+    {
+        var full = new ScreenTranslation.Item("Thanks son, I'll check on it as soon as I can.",
+            "Sağ ol oğlum, fırsat bulunca bakacağım.", new TextBox(.75, .81, .96, .9), .025);
+        var part = full with { Source = "I'll check on it", Box = new TextBox(.78, .864, .93, .887) };
+        var distant = part with { Box = new TextBox(.05, .864, .21, .887) };
+
+        Assert.Equal([full], ScreenTranslation.MergeOverlayItems([part], [full]));
+        Assert.Equal([full], ScreenTranslation.MergeOverlayItems([full], [part]));
+        Assert.Equal([distant, full], ScreenTranslation.MergeOverlayItems([distant], [full]));
+    }
+
+    [Fact]
+    public void NearbyRewrappedDialogueIsFilteredWhileTheDrivingObjectiveStays()
+    {
+        var active = Line("Arnold: You and that hat. Are you starting a turf war?", .25, .86, .75, .03);
+        Assert.True(ScreenTranslation.IsActiveSubtitle(Line("Are you starting a turf war?", .53, .83, .76, .024), active));
+        Assert.False(ScreenTranslation.IsActiveSubtitle(Line("Drive to the radar station", .42, .9, .62), active));
+    }
+
+    [Fact]
     public async Task NearbyUnlistedLabelsAreShownOnceButDistantLabelsAreKept()
     {
         var first = Line("Cinematic Exit", .88, .902, .97, .018);

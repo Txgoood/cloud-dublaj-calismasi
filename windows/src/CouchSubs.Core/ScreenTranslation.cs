@@ -91,6 +91,24 @@ public static class ScreenTranslation
             ["stash the acid in brian's lockup"] = "Asidi Brian’ın deposuna sakla",
             ["use plunger"] = "Pompayı kullan",
             ["use the plunger"] = "Pompayı kullan",
+            ["drive to the radar station"] = "Radar istasyonuna git",
+            ["go to the liquor store"] = "İçki dükkânına git",
+            ["head to the liquor store"] = "İçki dükkânına git",
+            ["headwear"] = "Şapkalar",
+            ["owned hats"] = "Sahip olunan şapkalar",
+            ["owned headwear"] = "Sahip olunan şapkalar",
+            ["baseball caps"] = "Beyzbol şapkaları",
+            ["footwear"] = "Ayakkabı",
+            ["flip flops"] = "Parmak arası terlikler",
+            ["flip-flops"] = "Parmak arası terlikler",
+            ["high tops"] = "Bilekli ayakkabılar",
+            ["low tops"] = "Kısa bilekli ayakkabılar",
+            ["padded high tops"] = "Dolgulu bilekli ayakkabılar",
+            ["bottoms"] = "Alt giyim",
+            ["not wearing"] = "Giyilmiyor",
+            ["strength workout"] = "Kuvvet antrenmanı",
+            ["cardio workout"] = "Kardiyo antrenmanı",
+            ["body fat"] = "Vücut yağı",
             ["map"] = "Harita",
             ["game"] = "Oyun",
             ["store"] = "Mağaza",
@@ -175,11 +193,26 @@ public static class ScreenTranslation
 
     public static IReadOnlyList<Item> MergeOverlayItems(IReadOnlyList<Item> current, IReadOnlyList<Item> previous)
     {
+        if (previous.Count == 0) return current;
         // Cropped and full reads can find a menu row at slightly different positions.
         // Replace the carried entry with the new reading, keeping genuine repeated
         // labels when both were detected in the current scan.
-        return [.. current, .. previous.Where(old => !current.Any(item =>
-            SameOverlayPosition(old.Box, item.Box) || IsShiftedReading(old, item)))];
+        var visible = current.Where(item => !previous.Any(old => IsContainedOverlayFragment(item, old))).ToArray();
+        return [.. visible, .. previous.Where(old => !visible.Any(item =>
+            SameOverlayPosition(old.Box, item.Box) || IsShiftedReading(old, item) ||
+            IsContainedOverlayFragment(old, item)))];
+    }
+
+    private static bool IsContainedOverlayFragment(Item part, Item full)
+    {
+        if (part.Source.Length * 4 > full.Source.Length * 3) return false;
+        var a = part.Box;
+        var b = full.Box;
+        var height = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+        var width = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+        return height >= -Math.Min(.012, part.LineHeight * .4) &&
+            width >= (a.Right - a.Left) * .6 && WordCount(part.Source) >= 3 &&
+            IsSubtitleLine(part.Source, full.Source);
     }
 
     private static bool IsShiftedReading(Item old, Item current, bool sameScan = false)
@@ -189,6 +222,10 @@ public static class ScreenTranslation
         var lineHeight = Math.Max(old.LineHeight, current.LineHeight);
         var overlap = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
         var offset = Math.Abs((a.Top + a.Bottom - b.Top - b.Bottom) / 2);
+        // Adjacent OCR boxes sometimes split a single short HUD label in half.
+        var sameSource = TextMatch.Normalize(old.Source) == TextMatch.Normalize(current.Source);
+        if (sameSource && Math.Abs((a.Left + a.Right - b.Left - b.Right) / 2) <= .025 &&
+            offset <= Math.Min(.009, lineHeight * .4) && overlap >= -.004) return true;
         if (Math.Abs(a.Left - b.Left) > Math.Max(.008, lineHeight * .65) ||
             Math.Abs((a.Top + a.Bottom) - (b.Top + b.Bottom)) > Math.Max(.075, lineHeight * 4) ||
             overlap < Math.Min(a.Right - a.Left, b.Right - b.Left) * .75) return false;
@@ -199,7 +236,7 @@ public static class ScreenTranslation
         // Within one OCR pass, two separate UI rows can legitimately share a label.
         // For other labels only collapse tightly aligned copies, within about one text height.
         return (!sameScan || offset <= Math.Max(.026, lineHeight * 1.15)) &&
-            (TextMatch.Normalize(old.Source) == TextMatch.Normalize(current.Source) ||
+            (sameSource ||
              TextMatch.Normalize(old.Translation) == TextMatch.Normalize(current.Translation));
     }
 
@@ -258,8 +295,10 @@ public static class ScreenTranslation
                 return false;
             var candidate = new Item(group.Text, target, group.Box, group.Height);
             if (items.Any(item => IsShiftedReading(item, candidate, sameScan: true) ||
+                IsContainedOverlayFragment(candidate, item) ||
                 SameOverlayPosition(item.Box, group.Box) &&
                 TextMatch.Normalize(item.Translation) == TextMatch.Normalize(target))) return false;
+            items.RemoveAll(item => IsContainedOverlayFragment(item, candidate));
             items.Add(candidate with { Paint = PaintFor(frame, new TextLine(group.Text, group.Box)) });
             return true;
         }
@@ -305,10 +344,15 @@ public static class ScreenTranslation
         if (line.Box is not { } box || active?.Box is not { } other) return false;
         var width = Math.Min(box.Right, other.Right) - Math.Max(box.Left, other.Left);
         var height = Math.Min(box.Bottom, other.Bottom) - Math.Max(box.Top, other.Top);
-        if (width < (box.Right - box.Left) * .3 || height < (box.Bottom - box.Top) * .45) return false;
+        var lineHeight = Math.Min(box.Bottom - box.Top, other.Bottom - other.Top);
+        if (width < (box.Right - box.Left) * .3 || height < -Math.Min(.03, lineHeight)) return false;
         if (DialogueTextFilter.IsInterface(line.Text)) return false;
-        return IsSubtitleLine(line.Text, active.Text) || DialogueOcr.IsSameTurn(DialogueOcr.CleanLabel(line.Text), active.Text) ||
-            TextMatch.IsSameSubtitle(TextMatch.Normalize(line.Text), TextMatch.Normalize(active.Text)) ||
+        var sameText = IsSubtitleLine(line.Text, active.Text) ||
+            DialogueOcr.IsSameTurn(DialogueOcr.CleanLabel(line.Text), active.Text) ||
+            TextMatch.IsSameSubtitle(TextMatch.Normalize(line.Text), TextMatch.Normalize(active.Text));
+        if (height < (box.Bottom - box.Top) * .45)
+            return sameText && DialogueOcr.IsNamedTurn(active.Text);
+        return sameText ||
             // Two OCR passes can disagree completely on a clipped word inside
             // the active dialogue line. Reserve that space for the subtitle.
             width >= (box.Right - box.Left) * .85 && height >= (box.Bottom - box.Top) * .8 &&

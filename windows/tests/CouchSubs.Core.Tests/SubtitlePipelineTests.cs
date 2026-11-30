@@ -227,11 +227,12 @@ public class SubtitlePipelineTests
         var sender = new FakeSender();
         var pipeline = new SubtitlePipeline(new FakeReader("Enter the store", "Talk to the clerk",
             "Clerk: Welcome, welcome!", "Collect Brian's rent", "Find Brian’s rent",
-            "Stash the acid in Brian's lockup", "Clerk: Of course."), new DistinctTranslator(), sender)
+            "Stash the acid in Brian's lockup", "Drive to the radar station", "Go to the liquor store",
+            "Clothing style (112)", "Clerk: Of course."), new DistinctTranslator(), sender)
             { ShowInterfaceFallback = false };
         var spoken = new List<string>();
         pipeline.SpeechReady += (lines, _) => spoken.AddRange(lines.Select(line => line.English));
-        await Run(pipeline, 7);
+        await Run(pipeline, 10);
 
         Assert.Equal(2, sender.Sent.Count);
         Assert.Equal(["Welcome, welcome!", "Of course."], spoken);
