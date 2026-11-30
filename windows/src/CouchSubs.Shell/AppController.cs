@@ -108,7 +108,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private double updateProgress;
     private string? updateError;
     private (string Name, string Target, long ObservedAt)? voiceMergeHint;
-    private (string Key, float Score, long Time)? lastReferenceSpeaker;
+    private (string Key, float Score, long Time, string? Backend)? lastReferenceSpeaker;
     private bool dubbingDownloading;
     private double dubbingProgress;
     private string? dubbingError;
@@ -2062,7 +2062,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 ? GtaCharacterCatalog.Embedded.Characters.FirstOrDefault(character => GtaCharacterCatalog.VoiceKey(character) == named.Key)?.Name
                 : null;
             return $"{health.Level}: {health.Summary}" + Environment.NewLine +
-                (speaker is null ? "" : $"Sesinden tanınan karakter · {speaker} · skor %{latest!.Value.Score * 100:F1}" + Environment.NewLine) +
+                (speaker is null ? "" : $"Sesinden tanınan karakter · {speaker} · skor %{latest!.Value.Score * 100:F1} · {latest.Value.Backend ?? "CPU"}" + Environment.NewLine) +
                 $"TTS ort.: {latency.AverageMs:F0} ms · en yüksek: {latency.PeakMs} ms · " +
                 $"yavaş işlem: {latency.SlowCalls}" + Environment.NewLine +
                 $"Kuyruk: {timing.PendingLines}/{Dubber.Backlog} · geciken: {dubber?.LateLines ?? 0} · " +
@@ -2346,7 +2346,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
         if (candidate is not null && recent is { FromReferenceBank: true } reference &&
             lines.Any(line => string.IsNullOrWhiteSpace(line.Speaker)))
-            lastReferenceSpeaker = (candidate, reference.Confidence, Environment.TickCount64);
+            lastReferenceSpeaker = (candidate, reference.Confidence, Environment.TickCount64, reference.Backend);
 
         if (candidate is not null)
             MakeDubber()?.Speak(lines.Select(line =>

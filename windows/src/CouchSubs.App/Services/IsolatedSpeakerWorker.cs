@@ -32,12 +32,9 @@ internal static class IsolatedSpeakerWorker
                 Reply(new { protocol = 1, ready = false, modelLoaded = false });
                 return 2;
             }
-            var config = new SpeakerEmbeddingExtractorConfig
-            {
-                Model = SherpaSpeakerService.NativeModelPath(model), NumThreads = 1, Debug = 0, Provider = "cpu"
-            };
-            using var extractor = new SpeakerEmbeddingExtractor(config);
-            if (extractor.Dim <= 0)
+            using var extractor = new GtaSpeakerEncoder(model, requestGpu: File.Exists(GtaReferenceSpeakerBank.DefaultPath) &&
+                Environment.GetEnvironmentVariable("COUCHSUBS_DISABLE_SPEAKER_DIRECTML") != "1");
+            if (extractor.Dimensions <= 0)
             {
                 Reply(new { protocol = 1, ready = false, modelLoaded = false });
                 return 3;
@@ -45,16 +42,18 @@ internal static class IsolatedSpeakerWorker
             var registry = new HybridSpeakerRegistry();
             var references = new GtaReferenceSpeakerBank();
             string? refinementId = null;
+            DateTime? baseWriteTime = null;
             var refinementPath = GtaReferenceSpeakerBank.DefaultPath + ".refined";
             if (File.Exists(GtaReferenceSpeakerBank.DefaultPath))
             {
                 try
                 {
                     var referenceModelHash = GtaReferenceSpeakerBank.ModelHash(model);
-                    references = GtaReferenceSpeakerBank.Load(GtaReferenceSpeakerBank.DefaultPath, referenceModelHash, extractor.Dim);
+                    references = GtaReferenceSpeakerBank.Load(GtaReferenceSpeakerBank.DefaultPath, referenceModelHash, extractor.Dimensions, upgrade: true);
+                    baseWriteTime = File.GetLastWriteTimeUtc(GtaReferenceSpeakerBank.DefaultPath);
                     refinementId = referenceModelHash + ":" + GtaReferenceSpeakerBank.ModelHash(GtaReferenceSpeakerBank.DefaultPath);
                     if (File.Exists(refinementPath))
-                        references = GtaReferenceSpeakerBank.Load(refinementPath, refinementId, extractor.Dim);
+                        references = GtaReferenceSpeakerBank.Load(refinementPath, refinementId, extractor.Dimensions);
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
                 { /* An invalid local reference file must not disable game learning. */ }
@@ -138,18 +137,16 @@ internal static class IsolatedSpeakerWorker
                     }
                     samples[count++] = sum / taps;
                     if (count < samples.Length) continue;
-                    using var stream = extractor.CreateStream();
-                    stream.AcceptWaveform(16000, samples);
-                    stream.InputFinished();
-                    if (extractor.IsReady(stream))
+                    var vector = extractor.Extract(samples);
+                    if (vector.Length > 0)
                     {
-                        var vector = extractor.Compute(stream);
                         var before = registry.Count;
                         var revision = references.Revision;
                         var result = (GtaReferenceSpeakerBank.AppliesTo(activeGame) ? references.Match(vector, allowRefinement: true, Environment.TickCount64) : null)
                             ?? registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
                         identity = result;
-                        if (refinementId is not null && revision != references.Revision)
+                        if (refinementId is not null && revision != references.Revision &&
+                            baseWriteTime == File.GetLastWriteTimeUtc(GtaReferenceSpeakerBank.DefaultPath))
                         {
                             try { references.Save(refinementPath, refinementId); }
                             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
@@ -159,7 +156,7 @@ internal static class IsolatedSpeakerWorker
                     }
                     count = 0;
                 }
-                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence, reference = identity?.FromReferenceBank == true });
+                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence, reference = identity?.FromReferenceBank == true, backend = extractor.Backend });
             }
             return 0;
         }

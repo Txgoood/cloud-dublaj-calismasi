@@ -82,4 +82,51 @@ public sealed class GtaReferenceSpeakerBankTests
         Assert.Equal(1, bank.Revision);
         Assert.Equal(Voice(0), bank.Get("Jason")!.Anchor);
     }
+
+    [Fact]
+    public void Build181MigrationKeepsEveryFieldAndCopiesOriginalBeforeWriting()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "bank.json");
+        try
+        {
+            var original = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                Version = 2, ModelHash = "test-model",
+                Profiles = new Dictionary<string, object>
+                {
+                    ["JASON"] = new { Anchor = Voice(0), Vector = Voice(0), Count = 27L, Quality = 0.93f }
+                }
+            });
+            File.WriteAllBytes(path, original);
+            var migrated = GtaReferenceSpeakerBank.Load(path, "test-model", 192, upgrade: true);
+            Assert.Equal(original, File.ReadAllBytes(path + ".build181"));
+            Assert.Equal(original, File.ReadAllBytes(path + ".previous"));
+            var profile = Assert.IsType<GtaReferenceSpeakerBank.Profile>(migrated.Get("Jason"));
+            Assert.Equal(27, profile.Count);
+            Assert.Equal(0.93f, profile.Quality);
+            Assert.Equal(Voice(0), profile.Anchor);
+            Assert.Single(profile.References);
+            Assert.Equal("JASON", GtaReferenceSpeakerBank.Load(path, "test-model", 192).Match(Voice(0))?.Name);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void SeparateUtterancesFromOnePersonAreOneIdentityAndCanWinWhenCentroidCannot()
+    {
+        var bank = new GtaReferenceSpeakerBank();
+        var varied = Voice(0);
+        varied[0] = 0.55f;
+        varied[2] = 0.835f;
+        Assert.True(bank.AddReferences("Jason", [Voice(0), varied], 2, 0.7f));
+        Assert.True(bank.Add("Lucia", Voice(1), 3, 0.83f));
+        var profile = bank.Get("Jason")!;
+        Assert.Equal(2, profile.References.Length);
+        Assert.True(GtaReferenceSpeakerBank.Similarity(profile.Anchor, Voice(0)) < 0.90f);
+        Assert.True(GtaReferenceSpeakerBank.Similarity(profile.Anchor, varied) < 0.90f);
+        Assert.Equal("JASON", bank.Match(Voice(0))?.Name);
+        Assert.Equal("JASON", bank.Match(varied)?.Name);
+        Assert.Equal(2, bank.Count);
+    }
 }

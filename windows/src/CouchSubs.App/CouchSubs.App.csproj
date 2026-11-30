@@ -32,6 +32,14 @@
     <Resource Include="Assets\CouchSubs.ico" />
   </ItemGroup>
 
+  <!-- Keep the speaker GPU runtime separate from Sherpa's CPU onnxruntime.dll. -->
+  <ItemGroup Condition="'$(CouchSubsOnnxDirectML)' == 'true'">
+    <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime.directml/1.24.4/runtimes/win-x64/native/onnxruntime.dll"
+             Link="speaker-gpu/onnxruntime-directml.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.ai.directml/1.15.4/bin/x64-win/DirectML.dll"
+             Link="speaker-gpu/DirectML.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- TV uygulaması paketleri (scripts/package-tv.sh, package-tizen.sh ve Android derlemesi üretir); geliştirici modu açık TV'ye kurulur. -->
   <ItemGroup>
     <Content Include="..\..\..\dist\tv-app\*.ipk;..\..\..\dist\tv-app\*.wgt;..\..\..\dist\tv-app\*.apk" Link="tv-app\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

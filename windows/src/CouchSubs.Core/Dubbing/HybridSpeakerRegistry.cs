@@ -15,7 +15,7 @@ public sealed record SpeakerEvidence(
 
 public enum SpeakerIdentitySource { SubtitleName, VoiceEmbedding, Uncertain }
 
-public sealed record SpeakerIdentityResult(string? Name, SpeakerIdentitySource Source, float Confidence, bool FromReferenceBank = false);
+public sealed record SpeakerIdentityResult(string? Name, SpeakerIdentitySource Source, float Confidence, bool FromReferenceBank = false, string? Backend = null);
 
 /// <summary>
 /// Hybrid speaker identity registry, scoped to a single game.

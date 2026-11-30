@@ -61,7 +61,7 @@ public partial class GtaCharacterCatalogWindow : Window
         var path = GtaReferenceSpeakerBank.DefaultPath;
         try
         {
-            if (!File.Exists(path) || new FileInfo(path).Length > 4_000_000) return;
+            if (!File.Exists(path) || new FileInfo(path).Length > GtaReferenceSpeakerBank.MaxFileBytes) return;
             using var stream = File.OpenRead(path);
             using var json = JsonDocument.Parse(stream);
             if (json.RootElement.TryGetProperty("Profiles", out var profiles) &&
@@ -162,6 +162,28 @@ public partial class GtaCharacterCatalogWindow : Window
             MessageBox.Show(this, "Yerel ses profilleri seçilen yedekle değiştirilsin mi?", Title,
                 MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             await RunReference("restore", character, [picker.FileName]);
+    }
+
+    private async void OnUndoReferences(object sender, RoutedEventArgs e)
+    {
+        if (busy || Characters.SelectedItem is not GtaCharacter character) return;
+        if (File.Exists(GtaReferenceSpeakerBank.DefaultPath + ".refined"))
+        {
+            if (MessageBox.Show(this, "Oyun sırasında öğrenilen düzeltmeler silinsin ve onaylı profiller geri gelsin?",
+                Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            try
+            {
+                File.SetLastWriteTimeUtc(GtaReferenceSpeakerBank.DefaultPath, DateTime.UtcNow);
+                File.Delete(GtaReferenceSpeakerBank.DefaultPath + ".refined");
+                ProfileStatus.Text = "Onaylı profiller korunuyor. Tanımada kullanmak için CouchSubs’u yeniden aç.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { ProfileStatus.Text = error.Message; }
+            return;
+        }
+        if (MessageBox.Show(this, "Yerel ses profilleri önceki kayda döndürülsün mü?", Title,
+            MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            await RunReference("undo", character, []);
     }
 
     private void SetBusy(bool value)

@@ -8,7 +8,12 @@ namespace CouchSubs.Core.Dubbing;
 public sealed class GtaReferenceSpeakerBank
 {
     private sealed record StoredBank(int Version, string ModelHash, Dictionary<string, Profile> Profiles);
-    public sealed record Profile(float[] Anchor, float[] Vector, long Count, float Quality);
+    public sealed record Profile(float[] Anchor, float[] Vector, long Count, float Quality)
+    {
+        public float[][] References { get; init; } = [];
+    }
+    public const int MaxReferences = 12;
+    public const int MaxFileBytes = 12_000_000;
     private readonly Dictionary<string, Profile> profiles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (int Streak, long LastUpdate)> refinement = new(StringComparer.Ordinal);
     public static string DefaultPath => Path.Combine(GameSpeakerMemory.DefaultDirectory, "gta-vi-references.json");
@@ -24,15 +29,14 @@ public sealed class GtaReferenceSpeakerBank
         return Convert.ToHexString(SHA256.HashData(input));
     }
 
-    public static GtaReferenceSpeakerBank Load(string path, string modelHash, int dimensions)
+    public static GtaReferenceSpeakerBank Load(string path, string modelHash, int dimensions, bool upgrade = false)
     {
         var bank = new GtaReferenceSpeakerBank();
         if (!File.Exists(path)) return bank;
-        if (new FileInfo(path).Length > 4_000_000)
+        if (new FileInfo(path).Length > MaxFileBytes)
             throw new InvalidDataException("Speaker reference file is too large.");
-        using var file = File.OpenRead(path);
-        var saved = JsonSerializer.Deserialize<StoredBank>(file);
-        if (saved is not { Version: 2, Profiles: not null } || saved.ModelHash != modelHash ||
+        var saved = JsonSerializer.Deserialize<StoredBank>(File.ReadAllBytes(path));
+        if (saved is not { Version: 2 or 3, Profiles: not null } || saved.ModelHash != modelHash ||
             saved.Profiles.Count > GtaCharacterCatalog.Embedded.Characters.Count)
             throw new InvalidDataException("Speaker references do not match the installed model.");
         foreach (var (name, profile) in saved.Profiles)
@@ -43,7 +47,23 @@ public sealed class GtaReferenceSpeakerBank
                 Normalize(profile.Anchor) is not { } anchor || Normalize(profile.Vector) is not { } vector ||
                 Similarity(anchor, vector) < 0.94f)
                 throw new InvalidDataException("Invalid speaker reference.");
-            bank.profiles.Add(name, profile with { Anchor = anchor, Vector = vector });
+            var references = saved.Version == 2 ? new[] { anchor } : profile.References;
+            if (references is null || references.Length is 0 or > MaxReferences ||
+                references.Any(reference => reference is null || reference.Length != dimensions || Normalize(reference) is null ||
+                    Similarity(anchor, Normalize(reference)!) < 0.60f))
+                throw new InvalidDataException("Invalid speaker reference set.");
+            bank.profiles.Add(name, profile with
+            {
+                Anchor = anchor, Vector = vector,
+                References = references.Select(reference => Normalize(reference)!).ToArray()
+            });
+        }
+        if (upgrade && saved.Version == 2)
+        {
+            // Preserve an exact copy before the first format migration.
+            var original = path + ".build181";
+            if (!File.Exists(original)) File.Copy(path, original, overwrite: false);
+            bank.Save(path, modelHash);
         }
         return bank;
     }
@@ -51,24 +71,56 @@ public sealed class GtaReferenceSpeakerBank
     public Profile? Get(string name) => GtaCharacterCatalog.MatchSpeaker(name) is { } key
         ? profiles.GetValueOrDefault(key) : null;
 
-    public bool Add(string name, float[] vector, int count, float quality, bool replace = false)
+    public bool Add(string name, float[] vector, int count, float quality, bool replace = false) =>
+        AddReferences(name, [vector], count, quality, replace);
+
+    public bool AddReferences(string name, IReadOnlyList<float[]> samples, int count, float quality, bool replace = false)
     {
         var key = GtaCharacterCatalog.MatchSpeaker(name);
-        var normalized = Normalize(vector);
-        if (key is null || normalized is null || count < 1 || quality is not (>= 0 and <= 1)) return false;
-        if (!replace && profiles.TryGetValue(key, out var old))
+        if (key is null || samples.Count == 0 || count < 1 || quality is not (>= 0 and <= 1)) return false;
+        var input = new List<float[]>(samples.Count);
+        foreach (var sample in samples)
         {
-            var agreement = Similarity(old.Anchor, normalized);
-            if (agreement < 0.85f || old.Count > long.MaxValue - count) return false;
-            var combinedCount = old.Count + count;
-            var weight = (float)((double)count / combinedCount);
-            var combined = Blend(old.Anchor, normalized, weight);
-            if (Similarity(old.Anchor, combined) < 0.94f) return false;
-            profiles[key] = new Profile(combined, combined, combinedCount,
-                Math.Min(Math.Min(old.Count > 1 ? old.Quality : 1f, count > 1 ? quality : 1f), agreement));
+            if (Normalize(sample) is not { } v || (input.Count > 0 && v.Length != input[0].Length)) return false;
+            input.Add(v);
         }
-        else profiles[key] = new Profile(normalized, normalized, count, quality);
+
+        var centroid = new float[input[0].Length];
+        foreach (var sample in input)
+            for (var i = 0; i < sample.Length; i++) centroid[i] += sample[i];
+        if (Normalize(centroid) is not { } average || input.Any(sample => Similarity(average, sample) < 0.68f))
+            return false;
+
+        var existing = !replace ? profiles.GetValueOrDefault(key) : null;
+        if (existing is not null)
+        {
+            var agreement = Similarity(existing.Anchor, average);
+            if (agreement < 0.72f || existing.Count > long.MaxValue - count ||
+                input.Any(sample => existing.References.All(prior => Similarity(prior, sample) < 0.64f)))
+                return false;
+            var total = existing.Count + count;
+            var weight = Math.Min(0.30f, (float)((double)count / total));
+            var combined = Blend(existing.Anchor, average, weight);
+            if (Similarity(existing.Anchor, combined) < 0.94f) return false;
+            var merged = SelectReferences(existing.References.Concat(input), combined);
+            profiles[key] = new Profile(combined, combined, total,
+                Math.Min(Math.Min(existing.Count > 1 ? existing.Quality : 1f, count > 1 ? quality : 1f), agreement))
+            { References = merged };
+        }
+        else profiles[key] = new Profile(average, average, count, quality)
+        { References = SelectReferences(input, average) };
         return true;
+    }
+
+    private static float[][] SelectReferences(IEnumerable<float[]> samples, float[] center)
+    {
+        var selected = new List<float[]>(MaxReferences);
+        foreach (var sample in samples.Where(sample => Similarity(center, sample) >= 0.60f))
+        {
+            if (selected.Count == MaxReferences) break;
+            if (selected.All(prior => Similarity(prior, sample) < 0.995f)) selected.Add(sample);
+        }
+        return selected.Count == 0 ? [center] : selected.ToArray();
     }
 
     public bool Forget(string name) =>
@@ -80,8 +132,9 @@ public sealed class GtaReferenceSpeakerBank
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new StoredBank(2, modelHash, profiles)));
-            File.Move(temporary, path, overwrite: true);
+            File.WriteAllText(temporary, JsonSerializer.Serialize(new StoredBank(3, modelHash, profiles)));
+            if (File.Exists(path)) File.Replace(temporary, path, path + ".previous");
+            else File.Move(temporary, path);
         }
         finally { File.Delete(temporary); }
     }
@@ -95,6 +148,8 @@ public sealed class GtaReferenceSpeakerBank
         {
             if (vector.Length != profile.Vector.Length) continue;
             var score = Similarity(vector, profile.Vector);
+            foreach (var reference in profile.References)
+                score = Math.Max(score, Similarity(vector, reference));
             if (score > first)
             {
                 second = first;

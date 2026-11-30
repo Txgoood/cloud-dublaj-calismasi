@@ -148,6 +148,16 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
 
     private async Task RunAsync(ChannelReader<Packet> reader, CancellationToken token)
     {
+        await RunWorkerAsync(reader, token, allowGpu: HasReferenceBank).ConfigureAwait(false);
+        if (HasReferenceBank && !token.IsCancellationRequested && breaker.CanSend)
+        {
+            lock (gate) latestAt = 0;
+            await RunWorkerAsync(reader, token, allowGpu: false).ConfigureAwait(false);
+        }
+    }
+
+    private async Task RunWorkerAsync(ChannelReader<Packet> reader, CancellationToken token, bool allowGpu)
+    {
         Process? child = null;
         try
         {
@@ -163,6 +173,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                     RedirectStandardError = false
                 }
             };
+            if (!allowGpu) child.StartInfo.Environment["COUCHSUBS_DISABLE_SPEAKER_DIRECTML"] = "1";
             if (!child.Start()) { breaker.ReportFailure(); return; }
             lock (gate) process = child;
             using (var startup = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -230,7 +241,9 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                                 {
                                     var reference = document.RootElement.TryGetProperty("reference", out var flag) &&
                                         flag.ValueKind == JsonValueKind.True;
-                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence, reference);
+                                    var backend = document.RootElement.TryGetProperty("backend", out var provider) &&
+                                        provider.ValueKind == JsonValueKind.String && provider.GetString() == "DirectML" ? "DirectML" : "CPU";
+                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence, reference, backend);
                                     latestAt = Environment.TickCount64;
                                 }
                             }

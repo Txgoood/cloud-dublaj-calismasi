@@ -5,7 +5,6 @@ using NAudio.Wave.SampleProviders;
 using CouchSubs.Core.Dubbing;
 using NAudio.Wave;
 using Microsoft.ML.OnnxRuntime;
-using SherpaOnnx;
 
 namespace CouchSubs.App.Services;
 
@@ -18,20 +17,20 @@ internal static class GtaSpeakerReferenceImport
         try
         {
             if (GtaCharacterCatalog.MatchSpeaker(character) is null ||
-                action is not ("add" or "replace" or "test" or "status" or "remove" or "restore") ||
+                action is not ("add" or "replace" or "test" or "status" or "remove" or "restore" or "undo") ||
                 paths.Count > 30)
                 throw new InvalidDataException("Geçersiz karakter veya ses profili işlemi.");
             var model = SherpaSpeakerService.ModelPath;
             var hash = GtaReferenceSpeakerBank.ModelHash(model);
-            using var extractor = new SpeakerEmbeddingExtractor(new SpeakerEmbeddingExtractorConfig
-            { Model = SherpaSpeakerService.NativeModelPath(model), NumThreads = 1, Debug = 0, Provider = "cpu" });
+            using var extractor = new GtaSpeakerEncoder(model, requestGpu: false);
             using var vadOptions = new SessionOptions { InterOpNumThreads = 1, IntraOpNumThreads = 1 };
             using var vad = (action is "add" or "replace" or "test") && SileroVadService.IsBundled
                 ? new InferenceSession(SileroVadService.ModelPath, vadOptions) : null;
+            if (action == "undo") paths = [bankPath + ".previous"];
             var firstPath = paths.FirstOrDefault();
-            if (action == "restore" && (firstPath is null || !File.Exists(firstPath)))
+            if ((action is "restore" or "undo") && (firstPath is null || !File.Exists(firstPath)))
                 throw new InvalidDataException("Geçerli bir yedek dosyası seç.");
-            var bank = GtaReferenceSpeakerBank.Load(action == "restore" && firstPath is not null ? firstPath : bankPath, hash, extractor.Dim);
+            var bank = GtaReferenceSpeakerBank.Load((action is "restore" or "undo") && firstPath is not null ? firstPath : bankPath, hash, extractor.Dimensions);
             if (action == "test")
             {
                 if (firstPath is null) throw new InvalidDataException("Bir ses dosyası seç.");
@@ -47,20 +46,20 @@ internal static class GtaSpeakerReferenceImport
                 var examples = paths.Distinct(StringComparer.OrdinalIgnoreCase)
                     .Select(path => Extract(path, extractor, vad)).ToArray();
                 if (examples.Length == 0) throw new InvalidDataException("En az bir ses örneği seç.");
-                var expected = examples[0];
-                var quality = 1f;
-                foreach (var sample in examples.Skip(1))
-                {
-                    quality = Math.Min(quality, GtaReferenceSpeakerBank.Similarity(expected, sample));
-                    if (quality < 0.80f) throw new InvalidDataException("Ses örnekleri birbirinden fazla farklı. Profili korudum.");
-                }
-                var average = new float[extractor.Dim];
-                foreach (var sample in examples)
-                    for (var i = 0; i < average.Length; i++) average[i] += sample[i];
-                if (!bank.Add(character, average, examples.Length, examples.Length == 1 ? 0 : quality, action == "replace"))
+                var quality = examples.Length < 2 ? 0f : Math.Clamp(examples
+                    .SelectMany((sample, i) => examples.Skip(i + 1).Select(other => GtaReferenceSpeakerBank.Similarity(sample, other)))
+                    .Average(), 0f, 1f);
+                if (!bank.AddReferences(character, examples, examples.Length, quality, action == "replace"))
                     throw new InvalidDataException("Yeni örnek mevcut profille uyuşmuyor. Profili korudum.");
             }
-            if (action != "status") bank.Save(bankPath, hash);
+            if (action != "status")
+            {
+                // Open the current file once to preserve an exact #181 backup before any write.
+                if (File.Exists(bankPath)) GtaReferenceSpeakerBank.Load(bankPath, hash, extractor.Dimensions, upgrade: true);
+                bank.Save(bankPath, hash);
+                if (action is "undo" or "replace" or "restore" or "remove")
+                    File.Delete(bankPath + ".refined");
+            }
             var profile = bank.Get(character);
             Console.WriteLine(JsonSerializer.Serialize(new { count = profile?.Count ?? 0, quality = profile?.Quality ?? 0f }));
             return 0;
@@ -72,7 +71,7 @@ internal static class GtaSpeakerReferenceImport
         }
     }
 
-    private static float[] Extract(string path, SpeakerEmbeddingExtractor extractor, InferenceSession? vad)
+    private static float[] Extract(string path, GtaSpeakerEncoder extractor, InferenceSession? vad)
     {
         using var reader = Open(path, out var provider);
         if (provider.WaveFormat.Channels == 2)
@@ -110,11 +109,8 @@ internal static class GtaSpeakerReferenceImport
         Array.Copy(input, best, samples, 0, Math.Min(samples.Length, length - best));
         if (vad is not null && !HasSpeech(samples, vad))
             throw new InvalidDataException("Konuşma algılanamadı. Sessizlik veya yalnız arka plan sesi örnek olarak kullanılmaz.");
-        using var stream = extractor.CreateStream();
-        stream.AcceptWaveform(16000, samples);
-        stream.InputFinished();
-        return extractor.IsReady(stream) && GtaReferenceSpeakerBank.Normalize(extractor.Compute(stream)) is { } vector
-            ? vector : throw new InvalidDataException("Ses örneğinden iz çıkarılamadı.");
+        return GtaReferenceSpeakerBank.Normalize(extractor.Extract(samples))
+            ?? throw new InvalidDataException("Ses örneğinden iz çıkarılamadı.");
     }
 
     private static bool HasSpeech(float[] samples, InferenceSession vad)

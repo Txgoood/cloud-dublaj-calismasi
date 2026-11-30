@@ -48,7 +48,8 @@
             <Button x:Name="CreditsLink" Margin="0,0,6,0" Content="Rockstar jeneriği" Click="OnOpenLink" />
             <Button x:Name="DialogueLink" Content="Sesli diyalog arşivi" Click="OnOpenLink" Margin="0,0,6,0" />
             <Button Content="Ses profillerini yedekle" Click="OnBackupReferences" Margin="0,0,6,0" />
-            <Button Content="Ses profillerini geri yükle" Click="OnRestoreReferences" />
+            <Button Content="Ses profillerini geri yükle" Click="OnRestoreReferences" Margin="0,0,6,0" />
+            <Button Content="Son profil değişikliğini geri al" Click="OnUndoReferences" />
         </WrapPanel>
     </Grid>
 </Window>
