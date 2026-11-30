@@ -26,19 +26,23 @@ public static class GameCastLibrary
     public const int BackupSchema = 1;
     public sealed record GameBackup(int Schema, string Game, VoiceCast Cast, DateTimeOffset ExportedAtUtc);
 
+    private static VoiceCast? ArchivedCast(DubbingSettings settings, string game) =>
+        settings.GameCasts.FirstOrDefault(entry =>
+            string.Equals(entry.Key, game, StringComparison.OrdinalIgnoreCase)).Value;
+
     public static string ExportJson(DubbingSettings settings, string game)
     {
         game = Normalize(game);
         var source = string.Equals(settings.ActiveGame, game, StringComparison.OrdinalIgnoreCase)
-            ? settings.Cast : settings.GameCasts.TryGetValue(game, out var stored) ? stored
-            : throw new InvalidOperationException("Oyun kütüphanesi bulunamadı.");
+            ? settings.Cast : ArchivedCast(settings, game)
+                ?? throw new InvalidOperationException("Oyun kütüphanesi bulunamadı.");
         return JsonSerializer.Serialize(new GameBackup(BackupSchema, game, source.Copy(),
             DateTimeOffset.UtcNow), new JsonSerializerOptions { WriteIndented = true });
     }
 
-    /// <summary>Import a versioned JSON backup. Existing games are never replaced implicitly.</summary>
     private static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 64;
 
+    /// <summary>Import a versioned JSON backup. Existing games are never replaced implicitly.</summary>
     public static DubbingSettings ImportJson(DubbingSettings settings, string json, bool overwrite)
     {
         if (json.Length > 2_000_000) throw new InvalidDataException("Yedek dosyası çok büyük.");
@@ -70,7 +74,7 @@ public static class GameCastLibrary
         var name = backup.Game;
         if (GameTitleDetector.Detect(name) == "GTA 6") cast.ConsolidateMandyAliases();
         var current = string.Equals(settings.ActiveGame, name, StringComparison.OrdinalIgnoreCase);
-        var present = current || settings.GameCasts.ContainsKey(name);
+        var present = current || ArchivedCast(settings, name) is not null;
         if (present && !overwrite)
             throw new InvalidOperationException("Bu oyunun kütüphanesi zaten mevcut; üzerine yazma onayı gerekir.");
 
@@ -94,7 +98,7 @@ public static class GameCastLibrary
         if (string.Equals(game, DefaultGame, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Genel profili silinemez.");
         var active = string.Equals(settings.ActiveGame, game, StringComparison.OrdinalIgnoreCase);
-        if (!active && !settings.GameCasts.ContainsKey(game))
+        if (!active && ArchivedCast(settings, game) is null)
             throw new InvalidOperationException("Silinecek oyun bulunamadı.");
 
         var copies = new Dictionary<string, VoiceCast>(settings.GameCasts, StringComparer.OrdinalIgnoreCase);

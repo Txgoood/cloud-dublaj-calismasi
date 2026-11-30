@@ -91,4 +91,18 @@ public sealed class CharacterManagementTests
         var reopened = JsonSerializer.Deserialize<DubbingSettings>(JsonSerializer.Serialize(deleted))!;
         Assert.Contains("Another game", reopened.DeletedGameLibraries);
     }
+
+    [Fact]
+    public void DeserializedArchiveRequiresOverwriteConsentRegardlessOfGameTitleCase()
+    {
+        var settings = GameCastLibrary.Switch(new DubbingSettings(), "Example Game");
+        settings.Cast.Assign(DubbingVoice.Female6, "Mandy");
+        settings = GameCastLibrary.Switch(settings, "Genel");
+        settings = JsonSerializer.Deserialize<DubbingSettings>(JsonSerializer.Serialize(settings))!;
+        var exported = GameCastLibrary.ExportJson(settings, "example game");
+        Assert.Throws<InvalidOperationException>(() => GameCastLibrary.ImportJson(settings, exported, overwrite: false));
+
+        var deleted = GameCastLibrary.Delete(settings, "EXAMPLE GAME");
+        Assert.DoesNotContain(GameCastLibrary.Games(deleted), name => name.Equals("Example Game", StringComparison.OrdinalIgnoreCase));
+    }
 }
