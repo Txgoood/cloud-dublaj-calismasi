@@ -9,12 +9,13 @@ namespace CouchSubs.App.Services;
 /// <summary>
 /// Runs ONLY in a dedicated child process launched with --speaker-worker.
 /// All native Sherpa calls are isolated from the WPF/PS5/audio parent.
-/// Input is bounded line-delimited JSON; no PCM or embeddings are persisted.
+/// Input is bounded line-delimited JSON. Learned profiles are local; raw PCM is never persisted.
 /// </summary>
 internal static class IsolatedSpeakerWorker
 {
     private sealed record Packet(string? Pcm, int Channels, int Rate, bool Speech,
-        string? Game, string? RenameFrom, string? RenameTo, bool ForgetGame, string? ForgetSpeaker);
+        string? Game, string? RenameFrom, string? RenameTo, bool ForgetGame, string? ForgetSpeaker,
+        string? Label, int Utterance, long Sequence, long Scope);
     private static void Reply(object value)
     {
         Console.Out.WriteLine(JsonSerializer.Serialize(value));
@@ -32,7 +33,8 @@ internal static class IsolatedSpeakerWorker
                 Reply(new { protocol = 1, ready = false, modelLoaded = false });
                 return 2;
             }
-            using var extractor = new GtaSpeakerEncoder(model, requestGpu: File.Exists(GtaReferenceSpeakerBank.DefaultPath) &&
+            var external = Environment.GetEnvironmentVariable("COUCHSUBS_PXPLAY_SPEAKER") == "1";
+            using var extractor = new GtaSpeakerEncoder(model, requestGpu: (external || File.Exists(GtaReferenceSpeakerBank.DefaultPath)) &&
                 Environment.GetEnvironmentVariable("COUCHSUBS_DISABLE_SPEAKER_DIRECTML") != "1");
             if (extractor.Dimensions <= 0)
             {
@@ -58,10 +60,34 @@ internal static class IsolatedSpeakerWorker
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
                 { /* An invalid local reference file must not disable game learning. */ }
             }
+            var learned = new GtaReferenceSpeakerBank();
+            var learnedPath = GtaReferenceSpeakerBank.DefaultPath + ".pxplay";
+            string? learnedModel = null;
+            if (external)
+            {
+                try
+                {
+                    var hash = GtaReferenceSpeakerBank.ModelHash(model);
+                    learned = GtaReferenceSpeakerBank.Load(learnedPath, hash, extractor.Dimensions);
+                    learnedModel = hash;
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { }
+            }
+            var learning = new PxPlayProfileLearning(references, learned);
+            void SaveLearned()
+            {
+                if (learnedModel is null) return;
+                try { learned.Save(learnedPath, learnedModel); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
             var memory = new GameSpeakerMemory(GameSpeakerMemory.DefaultDirectory);
             string? activeGame = null;
             var samples = new float[32000];
             var count = 0;
+            string? windowLabel = null;
+            var windowUtterance = 0;
+            long lastSequence = 0, lastScope = 0;
+            var attempted = new HashSet<(string Name, int Utterance)>();
             Reply(new { protocol = 1, ready = true, modelLoaded = true });
             string? input;
             while ((input = Console.In.ReadLine()) is not null)
@@ -79,12 +105,28 @@ internal static class IsolatedSpeakerWorker
                     memory.Load(activeGame, registry);
                     count = 0;
                     references.ResetContinuity();
+                    learning.Reset();
+                    attempted.Clear();
                 }
+                if (packet.Scope != lastScope || packet.Sequence != lastSequence + 1)
+                {
+                    count = 0;
+                    references.ResetContinuity();
+                }
+                lastScope = packet.Scope;
+                lastSequence = packet.Sequence;
                 if (packet.ForgetGame)
                 {
                     count = 0;
                     registry.Reset();
                     memory.Delete(activeGame);
+                    if (external && GtaReferenceSpeakerBank.AppliesTo(activeGame))
+                    {
+                        learning.Reset();
+                        foreach (var character in GtaCharacterCatalog.Embedded.Characters)
+                            learned.Forget(character.Name);
+                        SaveLearned();
+                    }
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
                     continue;
                 }
@@ -99,6 +141,11 @@ internal static class IsolatedSpeakerWorker
                 if (packet.ForgetSpeaker is not null)
                 {
                     count = 0;
+                    if (external && GtaReferenceSpeakerBank.AppliesTo(activeGame))
+                    {
+                        learning.Reset();
+                        if (learned.Forget(packet.ForgetSpeaker)) SaveLearned();
+                    }
                     if (registry.Forget(packet.ForgetSpeaker))
                         memory.Save(activeGame, registry);
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
@@ -118,6 +165,8 @@ internal static class IsolatedSpeakerWorker
                     Reply(new { protocol = 1, ready = true, modelLoaded = true });
                     continue;
                 }
+                if (external && packet.Label is not null &&
+                    (packet.Label != windowLabel || packet.Utterance != windowUtterance)) count = 0;
                 var data = new short[bytes.Length / 2];
                 Buffer.BlockCopy(bytes, 0, data, 0, bytes.Length);
                 var frames = data.Length / packet.Channels;
@@ -135,6 +184,13 @@ internal static class IsolatedSpeakerWorker
                             : data[position] / 32768f;
                         taps++;
                     }
+                    if (count == 0)
+                    {
+                        windowLabel = packet.Label;
+                        windowUtterance = packet.Utterance;
+                    }
+                    else if (windowLabel != packet.Label || windowUtterance != packet.Utterance)
+                        windowLabel = null;
                     samples[count++] = sum / taps;
                     if (count < samples.Length) continue;
                     var vector = extractor.Extract(samples);
@@ -142,8 +198,25 @@ internal static class IsolatedSpeakerWorker
                     {
                         var before = registry.Count;
                         var revision = references.Revision;
-                        var result = (GtaReferenceSpeakerBank.AppliesTo(activeGame) ? references.Match(vector, allowRefinement: true, Environment.TickCount64) : null)
-                            ?? registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
+                        var gta = GtaReferenceSpeakerBank.AppliesTo(activeGame);
+                        var result = gta ? references.Match(vector, allowRefinement: !external,
+                            Environment.TickCount64, supplemental: external ? learned : null) : null;
+                        if (external && gta && learnedModel is not null && windowLabel is { } label &&
+                            attempted.Count < 16384 && attempted.Add((label, windowUtterance)))
+                        {
+                            // Compare actual halves independently using the warmed fixed-size graph.
+                            var repeated = new float[samples.Length];
+                            var half = samples.Length / 2;
+                            float[] EmbedHalf(int offset)
+                            {
+                                Array.Copy(samples, offset, repeated, 0, half);
+                                Array.Copy(samples, offset, repeated, half, half);
+                                return extractor.Extract(repeated);
+                            }
+                            if (learning.Observe(label, windowUtterance, vector, EmbedHalf(0), EmbedHalf(half)))
+                                SaveLearned();
+                        }
+                        if (!external) result ??= registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
                         identity = result;
                         if (refinementId is not null && revision != references.Revision &&
                             baseWriteTime == File.GetLastWriteTimeUtc(GtaReferenceSpeakerBank.DefaultPath))

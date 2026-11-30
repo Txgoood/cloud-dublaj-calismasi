@@ -61,6 +61,14 @@ public static partial class SubtitleDialogue
         return output.Where(x => x.Turkish.Length != 0).ToArray();
     }
 
+    public static string? SingleCatalogSpeaker(string text)
+    {
+        var lines = Lines(text);
+        if (lines.Length == 0 || lines.Skip(1).Any(IsTurn)) return null;
+        var match = NamePrefix().Match(lines[0]);
+        return match.Success ? GtaCharacterCatalog.MatchSpeaker(match.Groups["name"].Value) : null;
+    }
+
     private static bool LooksLikeSpeaker(string name)
     {
         name = name.Trim();

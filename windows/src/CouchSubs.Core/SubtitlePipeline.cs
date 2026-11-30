@@ -39,6 +39,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Read timing setting without rebuilding translator or PS5 stream.</summary>
     public SubtitleTimingMode TimingMode { get; set; } = SubtitleTimingMode.Adaptive;
     public bool ShowInterfaceFallback { get; init; } = true;
+    public Action<string?, int, long>? SpeakerObservation { get; set; }
     public Func<string, bool>? KnownSpeaker { get; set; }
 
     public (string Source, string Translation)? LastPair { get; private set; }
@@ -63,6 +64,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
 
     private async Task ProcessFrameAsync(Frame frame, CropRegion region, bool cropped)
     {
+        var capturedAt = Environment.TickCount64;
         int readSession;
         lock (gate) readSession = session;
         // Yazı tanıma uzun sürebilir; çağıranı (arayüzü) bekletmemek için iş parçacığı havuzunda yapılır.
@@ -114,6 +116,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             var speechEligible = DialogueTextFilter.CanSpeak(dialogue.Text, detected, seenAgain);
             previousSpeechReading = observed;
             var now = Environment.TickCount64;
+            if (SpeakerObservation is { } observe)
+                observe(speechEligible && seenAgain ? SubtitleDialogue.SingleCatalogSpeaker(dialogue.Text) : null,
+                    StringComparer.Ordinal.GetHashCode(observed), capturedAt);
             var recentSpeech = lastDispatchedSpeech.Length > 0 &&
                 now - lastDispatchedSpeechSeen <= ReadingTime(lastDispatchedSpeech);
             var alreadyDispatched = speechEligible && recentSpeech &&

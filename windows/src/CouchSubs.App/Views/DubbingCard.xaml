@@ -193,7 +193,7 @@
                                   Unchecked="OnSpeakerTracking">
                             <TextBlock Text="Konuşmacı adını bulamazsa sesinden otomatik eşleştir (deneysel)" />
                         </CheckBox>
-                        <TextBlock Text="Build #147 güvenlik düzeltmesi: yerel Sherpa ses tanıma çökme riski nedeniyle geçici olarak kapalı. İsimli altyazı, manuel karakter sesleri ve normal Türkçe dublaj çalışmaya devam eder."
+                        <TextBlock Text="PC ekran yakalama modunda açık olan PXPlay'in oyun sesi karakter tanıma için kullanılır. GTA 6 kataloğu açıkken tutarlı isimli repliklerden profiller yerel olarak öğrenilir. Ayarı değiştirdikten sonra çeviriyi yeniden başlat."
                                    Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,6" />
                         <CheckBox x:Name="InterruptionGuard" Checked="OnInterruptionGuard"
                                   Unchecked="OnInterruptionGuard" Margin="0,6,0,5">

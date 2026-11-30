@@ -139,17 +139,17 @@ public sealed class GtaReferenceSpeakerBank
         finally { File.Delete(temporary); }
     }
 
-    public SpeakerIdentityResult? Match(float[] input, bool allowRefinement = false, long nowMs = 0)
+    public SpeakerIdentityResult? Match(float[] input, bool allowRefinement = false, long nowMs = 0,
+        GtaReferenceSpeakerBank? supplemental = null)
     {
-        if (profiles.Count == 0 || Normalize(input) is not { } vector) return null;
+        if (Normalize(input) is not { } vector) return null;
         string? name = null;
         float first = -1, second = -1;
-        foreach (var (candidate, profile) in profiles)
+        var candidates = supplemental is null ? profiles.Keys.AsEnumerable() : profiles.Keys.Union(supplemental.profiles.Keys);
+        foreach (var candidate in candidates)
         {
-            if (vector.Length != profile.Vector.Length) continue;
-            var score = Similarity(vector, profile.Vector);
-            foreach (var reference in profile.References)
-                score = Math.Max(score, Similarity(vector, reference));
+            var score = Math.Max(Score(profiles.GetValueOrDefault(candidate), vector),
+                Score(supplemental?.profiles.GetValueOrDefault(candidate), vector));
             if (score > first)
             {
                 second = first;
@@ -163,9 +163,21 @@ public sealed class GtaReferenceSpeakerBank
             if (allowRefinement) ResetContinuity();
             return null;
         }
-        if (allowRefinement) Refine(name, vector, first, second, nowMs);
+        if (allowRefinement && profiles.ContainsKey(name)) Refine(name, vector, first, second, nowMs);
         return new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, first, FromReferenceBank: true);
     }
+
+    private static float Score(Profile? profile, float[] vector)
+    {
+        if (profile is null || vector.Length != profile.Vector.Length) return -1f;
+        var score = Similarity(vector, profile.Vector);
+        foreach (var reference in profile.References)
+            score = Math.Max(score, Similarity(vector, reference));
+        return score;
+    }
+
+    internal bool Conflicts(string name, float[] vector, float cutoff) =>
+        profiles.Any(pair => pair.Key != name && Score(pair.Value, vector) >= cutoff);
 
     private string? lastConfirmed;
 

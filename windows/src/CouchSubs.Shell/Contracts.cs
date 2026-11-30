@@ -27,6 +27,11 @@ public enum GameSource { Ps5, Pc }
 /// <summary>Yerel Windows oyun ekranını yakalayan birincil / bağlı monitör.</summary>
 public sealed record GameDisplay(string Id, string Name, bool Primary);
 
+public interface IPxPlayAudioCapture
+{
+    Task CaptureAsync(Action<short[], int, int> receive, CancellationToken token);
+}
+
 public interface IGameScreenCapture
 {
     IReadOnlyList<GameDisplay> Displays();
@@ -155,6 +160,7 @@ public interface IAppServices
     Task<TvPairing> PairTvAsync(LgTv tv, string? key, string server);
     IStreamSession MakeStream(RegisteredConsole console, byte[] accountId);
     IGameScreenCapture? GameScreen => null;
+    IPxPlayAudioCapture? PxPlayAudio => null;
     /// <summary>İsteğe bağlı oyun sesi akışı; eski servisler normal görüntü akışına düşer.</summary>
     IStreamSession MakeAudioStream(RegisteredConsole console, byte[] accountId) => MakeStream(console, accountId);
     /// <param name="appConnected">TV uygulaması bilgisayara bağlı mı (Samsung'da bağlıyken TV'ye dokunulmaz).</param>

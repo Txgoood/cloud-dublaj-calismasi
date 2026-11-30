@@ -165,6 +165,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsPcMode => settings.Source == GameSource.Pc;
+    public bool PxPlaySpeakerAvailable => IsPcMode && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348) &&
+        services.PxPlayAudio is not null && services.SpeakerDetector is not null && services.NeuralSpeech is not null;
     public IReadOnlyList<GameDisplay> PcDisplays => services.GameScreen?.Displays() ?? [];
     public string? PcCaptureError { get => pcCaptureError; private set => Set(ref pcCaptureError, value); }
     public string? StartError { get => startError; private set => Set(ref startError, value); }
@@ -1085,13 +1087,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             bool speechModelEnabled = settings.Dubbing.SpeechDetection != SpeechDetectionEngine.TextOnly
                 && services.NeuralSpeech is not null;
             bool autoSpeaker = settings.Dubbing.Enabled && settings.Dubbing.AutoSpeakerTracking
-                && services.SpeakerDetector is not null && speechModelEnabled;
+                && services.SpeakerDetector?.BuiltInAvailable == true && speechModelEnabled;
             bool neuralMode = settings.Dubbing.Enabled &&
                 (settings.Dubbing.EmotionMode == DubbingEmotionMode.Neural || autoSpeaker)
                 && speechModelEnabled;
             if (neuralMode) services.NeuralSpeech?.Start();
             if (autoSpeaker)
             {
+                services.SpeakerDetector?.ConfigureExternalSource(false);
                 services.SpeakerDetector?.ConfigureGame(settings.Dubbing.ActiveGame);
                 services.SpeakerDetector?.Start();
             }
@@ -1184,6 +1187,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (settings.Dubbing.Enabled && DubbingInstalled) MakeDubber()?.Prepare();
             var token = new CancellationTokenSource();
             pcCaptureCancellation = token;
+            StartPxPlayAudio(generation, token.Token);
             sleep.Begin();
             IsRunning = true;
             var display = settings.PcDisplayId;
@@ -1236,6 +1240,34 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (IsCurrentSession(generation)) FailStart(error, "Oyun ekranını kontrol edip yeniden dene.");
         }
         finally { IsStarting = false; }
+    }
+
+    private void StartPxPlayAudio(int generation, CancellationToken token)
+    {
+        if (!settings.Dubbing.Enabled || !settings.Dubbing.AutoSpeakerTracking ||
+            settings.Dubbing.SpeechDetection == SpeechDetectionEngine.TextOnly ||
+            services.PxPlayAudio is not { } capture || services.NeuralSpeech is not { } speech ||
+            services.SpeakerDetector is not { } detector) return;
+        detector.ConfigureExternalSource(true);
+        detector.ConfigureGame(settings.Dubbing.ActiveGame);
+        detector.Start();
+        speech.Start();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await capture.CaptureAsync((pcm, channels, rate) =>
+                {
+                    if (token.IsCancellationRequested || !IsCurrentSession(generation) || !settings.Dubbing.Enabled ||
+                        !settings.Dubbing.AutoSpeakerTracking || settings.Dubbing.SpeechDetection == SpeechDetectionEngine.TextOnly)
+                        return;
+                    speech.Push(pcm, channels, rate);
+                    detector.Push(pcm, channels, rate, speech.RecentSpeech);
+                }, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) { Trace.TraceWarning("PXPlay audio: {0}", error.Message); }
+        });
     }
 
     private void FailStart(Exception error, string suggestion)
@@ -1391,6 +1423,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             KnownSpeaker = label => settings.Dubbing.Cast.UsesGtaCatalog &&
                 GtaCharacterCatalog.MatchSpeaker(label) is not null
         };
+        if (IsPcMode)
+            built.SpeakerObservation = (name, utterance, now) =>
+            {
+                if (ReferenceEquals(pipeline, built))
+                    services.SpeakerDetector?.ObserveSubtitle(subtitlesPaused ? null : name, utterance, now);
+            };
         built.PairShown += (source, translation) =>
         {
             InspectionSubtitle?.Invoke(source, translation);
@@ -2314,7 +2352,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         // voice embedding result; never invent a real character name.
         var recent = services.SpeakerDetector?.Latest;
         string? candidate = null;
-        if (settings.Source == GameSource.Ps5 && settings.Dubbing.AutoSpeakerTracking)
+        if (settings.Source == GameSource.Pc && settings.Dubbing.AutoSpeakerTracking &&
+            recent is { FromReferenceBank: true, Confidence: >= 0.90f and <= 1f })
+            candidate = recent.Name;
+        else if (settings.Source == GameSource.Ps5 && settings.Dubbing.AutoSpeakerTracking)
         {
             if (settings.Dubbing.MultiSpeakerSafety)
             {
@@ -2472,9 +2513,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (now.MultiSpeakerSafety != old.MultiSpeakerSafety)
             multiSpeakerTracker.Reset();
         if ((now.AutoSpeakerTracking != old.AutoSpeakerTracking ||
-             now.SpeechDetection != old.SpeechDetection) && isRunning &&
-            settings.Source == GameSource.Ps5)
-            DubbingError = "Konuşma algılama ayarı değişti. PS5 bağlantısını durdurup yeniden başlatın.";
+             now.SpeechDetection != old.SpeechDetection) && isRunning)
+            DubbingError = "Konuşma algılama ayarı değişti. Çeviriyi durdurup yeniden başlatın.";
         if (now.EmotionMode != old.EmotionMode)
         {
             dubber.EmotionMode = now.EmotionMode;

@@ -16,7 +16,7 @@ namespace CouchSubs.App.Services;
 /// </summary>
 internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
 {
-    private static readonly bool HasReferenceBank = File.Exists(GtaReferenceSpeakerBank.DefaultPath);
+    private static bool HasReferenceBank => File.Exists(GtaReferenceSpeakerBank.DefaultPath);
     public static bool ExplicitlyEnabled => HasReferenceBank ||
         string.Equals(Environment.GetEnvironmentVariable("COUCHSUBS_ENABLE_ISOLATED_SPEAKER"), "1", StringComparison.Ordinal);
     private readonly object gate = new();
@@ -29,10 +29,34 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
     private long latestAt;
     private string game = "Genel";
     private long scope;
+    private bool external;
+    private (string? Name, int Utterance, long At) subtitle;
+    private long sequence;
+    public bool BuiltInAvailable => ExplicitlyEnabled;
+
+    public void ConfigureExternalSource(bool enabled)
+    {
+        lock (gate)
+        {
+            external = enabled;
+            subtitle = default;
+        }
+    }
+
+    public void ObserveSubtitle(string? speaker, int utterance, long now)
+    {
+        lock (gate)
+        {
+            if (!external) return;
+            if (speaker is not null && speaker != subtitle.Name) latestAt = 0;
+            subtitle = (speaker, utterance, now);
+        }
+    }
     private readonly Queue<Packet> edits = new();
     private readonly record struct Packet(byte[]? Pcm, int Channels, int Rate, bool Speech,
         string Game, string? RenameFrom = null, string? RenameTo = null,
-        bool ForgetGame = false, string? ForgetSpeaker = null, long Scope = 0);
+        bool ForgetGame = false, string? ForgetSpeaker = null, long Scope = 0,
+        string? Label = null, int Utterance = 0, long Sequence = 0);
 
     public void ConfigureGame(string name)
     {
@@ -40,6 +64,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         lock (gate)
         {
             game = selected;
+            subtitle = default;
             scope++;
             latest = new(null, SpeakerIdentitySource.Uncertain, 0);
             latestAt = 0;
@@ -87,9 +112,9 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
 
     public void Start()
     {
-        if (!ExplicitlyEnabled || !SherpaSpeakerService.IsBundled) return;
         lock (gate)
         {
+            if ((!external && !ExplicitlyEnabled) || !SherpaSpeakerService.IsBundled) return;
             if (shutdown is not null) return;
             breaker.ResetForNewSession();
             latest = new(null, SpeakerIdentitySource.Uncertain, 0);
@@ -101,19 +126,25 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
             });
             if (edits.Count != 0) queue.Writer.TryWrite(default);
             var token = shutdown.Token;
-            task = Task.Run(() => RunAsync(queue.Reader, token));
+            var reader = queue.Reader;
+            var isExternal = external;
+            task = Task.Run(() => RunAsync(reader, isExternal, token));
         }
     }
 
     public void Push(short[] pcm, int channels, int rate, bool speechConfirmed)
     {
-        if (!ExplicitlyEnabled || channels is < 1 or > 2 ||
+        if (channels is < 1 or > 2 ||
             (rate != 16000 && rate != 48000) || pcm.Length is < 1 or > 48000)
             return;
         var bytes = new byte[pcm.Length * sizeof(short)];
         Buffer.BlockCopy(pcm, 0, bytes, 0, bytes.Length);
         lock (gate)
-            queue?.Writer.TryWrite(new Packet(bytes, channels, rate, speechConfirmed, game, Scope: scope));
+        {
+            var label = external && Environment.TickCount64 - subtitle.At <= 650 ? subtitle.Name : null;
+            queue?.Writer.TryWrite(new Packet(bytes, channels, rate, speechConfirmed, game, Scope: scope,
+                Label: label, Utterance: subtitle.Utterance, Sequence: ++sequence));
+        }
     }
 
     public void Stop()
@@ -128,6 +159,8 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
             shutdown = null;
             child = process;
             process = null;
+            external = false;
+            subtitle = default;
             latest = new(null, SpeakerIdentitySource.Uncertain, 0);
             latestAt = 0;
         }
@@ -146,17 +179,18 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         }
     }
 
-    private async Task RunAsync(ChannelReader<Packet> reader, CancellationToken token)
+    private async Task RunAsync(ChannelReader<Packet> reader, bool external, CancellationToken token)
     {
-        await RunWorkerAsync(reader, token, allowGpu: HasReferenceBank).ConfigureAwait(false);
-        if (HasReferenceBank && !token.IsCancellationRequested && breaker.CanSend)
+        var tryGpu = external || HasReferenceBank;
+        await RunWorkerAsync(reader, token, external, allowGpu: tryGpu).ConfigureAwait(false);
+        if (tryGpu && !token.IsCancellationRequested && breaker.CanSend)
         {
             lock (gate) latestAt = 0;
-            await RunWorkerAsync(reader, token, allowGpu: false).ConfigureAwait(false);
+            await RunWorkerAsync(reader, token, external, allowGpu: false).ConfigureAwait(false);
         }
     }
 
-    private async Task RunWorkerAsync(ChannelReader<Packet> reader, CancellationToken token, bool allowGpu)
+    private async Task RunWorkerAsync(ChannelReader<Packet> reader, CancellationToken token, bool external, bool allowGpu)
     {
         Process? child = null;
         try
@@ -173,9 +207,14 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                     RedirectStandardError = false
                 }
             };
+            if (external) child.StartInfo.Environment["COUCHSUBS_PXPLAY_SPEAKER"] = "1";
             if (!allowGpu) child.StartInfo.Environment["COUCHSUBS_DISABLE_SPEAKER_DIRECTML"] = "1";
             if (!child.Start()) { breaker.ReportFailure(); return; }
-            lock (gate) process = child;
+            lock (gate)
+            {
+                if (token.IsCancellationRequested) return;
+                process = child;
+            }
             using (var startup = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
                 startup.CancelAfter(SpeakerWorkerProtocol.StartupTimeout);
@@ -207,7 +246,11 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                         forgetSpeaker = frame.ForgetSpeaker,
                         channels = frame.Channels,
                         rate = frame.Rate,
-                        speech = frame.Speech
+                        speech = frame.Speech,
+                        label = frame.Label,
+                        utterance = frame.Utterance,
+                        sequence = frame.Sequence,
+                        scope = frame.Scope
                     });
                     await child.StandardInput.WriteLineAsync(line.AsMemory(), token).ConfigureAwait(false);
                     await child.StandardInput.FlushAsync(token).ConfigureAwait(false);

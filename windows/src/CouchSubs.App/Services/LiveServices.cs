@@ -63,11 +63,11 @@ public sealed class LiveServices : IAppServices
     public IAudioOutput? Audio { get; } = new WindowsAudioOutput();
     public IGameAudioOutput? GameAudio { get; } = new Pulse3DAudioOutput();
     public INeuralSpeechDetector? NeuralSpeech { get; } = SileroVadService.IsBundled ? new SileroVadService() : null;
-    // Build #153: native model is launched only in a separate supervised child.
-    // Explicit diagnostic opt-in required; never use unsafe in-process Sherpa.
+    // The native model runs only in a supervised child process.
     public IAutomaticSpeakerDetector? SpeakerDetector { get; } =
-        IsolatedSpeakerService.ExplicitlyEnabled && SherpaSpeakerService.IsBundled
+        SherpaSpeakerService.IsBundled
             ? new IsolatedSpeakerService() : null;
+    public IPxPlayAudioCapture? PxPlayAudio { get; } = new PxPlayAudioCapture();
     public IGameScreenCapture? GameScreen { get; } = new WindowsGameScreenCapture();
     public IUpdater? Updater { get; } = new Updater();
     public IFirewall? Firewall { get; } = new WindowsFirewall();

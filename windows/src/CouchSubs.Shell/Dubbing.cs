@@ -101,6 +101,9 @@ public interface INeuralSpeechDetector
 /// <summary>Optional local speaker-embedding inference. Must never block the game-audio callback.</summary>
 public interface IAutomaticSpeakerDetector
 {
+    bool BuiltInAvailable => true;
+    void ConfigureExternalSource(bool enabled) { }
+    void ObserveSubtitle(string? speaker, int utterance, long now) { }
     AiPerformanceSnapshot Statistics => default;
     SpeakerIdentityResult Latest { get; }
     void Start();
