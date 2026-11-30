@@ -472,44 +472,30 @@ public partial class DubbingCard : UserControl
             return s with { Dubbing = s.Dubbing with { Cast = cast } };
         });
 
+    private sealed record NameSuggestion(string Name, string Label);
+
     private void RefreshSuggestedNames(VoiceCast cast)
     {
-        NameSuggestions.Children.Clear();
         var suggestions = cast.SuggestedNames
             .Where(pair => !cast.Assignments.ContainsKey(pair.Key)
                 && VoiceCast.GenericSpeakerGroup(pair.Key) == null)
             .OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key)
-            .Take(12).ToArray();
-        if (suggestions.Length == 0)
-        {
-            NameSuggestions.Children.Add(new TextBlock
-            {
-                Text = "Henüz tahmini isim yok.",
-                Style = (Style)FindResource("HintText")
-            });
-            return;
-        }
-        foreach (var suggestion in suggestions)
-        {
-            var candidate = suggestion.Key;
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
-            bar.Children.Add(new TextBlock
-            {
-                Text = DisplayName(candidate) + " (" + suggestion.Value + " kez)",
-                Width = 190, VerticalAlignment = VerticalAlignment.Center
-            });
-            var accept = new Button
-            {
-                Content = "Karakter olarak ekle", Margin = new Thickness(0, 0, 6, 0),
-                ToolTip = "İsmi onaylar. Konuşmacı sesiyle otomatik eşleştiği anlamına gelmez."
-            };
-            accept.Click += (_, _) => controller?.AcceptCharacterSuggestion(candidate);
-            bar.Children.Add(accept);
-            var dismiss = new Button { Content = "Yanlış / sil" };
-            dismiss.Click += (_, _) => controller?.DismissCharacterSuggestion(candidate);
-            bar.Children.Add(dismiss);
-            NameSuggestions.Children.Add(bar);
-        }
+            .Select(pair => new NameSuggestion(pair.Key, $"{DisplayName(pair.Key)} ({pair.Value} kez)"))
+            .ToArray();
+        NameSuggestionCount.Text = suggestions.Length == 0 ? "Henüz tahmini isim yok." : $"{suggestions.Length} isim adayı";
+        NameSuggestions.Visibility = suggestions.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (NameSuggestions.ItemsSource is not NameSuggestion[] previous || !previous.SequenceEqual(suggestions))
+            NameSuggestions.ItemsSource = suggestions;
+    }
+
+    private void OnAcceptNameSuggestion(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string name }) controller?.AcceptCharacterSuggestion(name);
+    }
+
+    private void OnDismissNameSuggestion(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string name }) controller?.DismissCharacterSuggestion(name);
     }
 
     private static VoiceCast WithRoles(VoiceCast cast, DubbingVoice? narrator = null, DubbingVoice? partner = null)

@@ -132,7 +132,26 @@
                                        Margin="0,12,0,4" />
                             <TextBlock Text="Bir karakterin adı diyalogda söylenirse burada görünür. Bu isim, konuşan kişiye otomatik bağlanmaz. Onaylayabilir veya yanlışsa silebilirsin."
                                        TextWrapping="Wrap" Style="{StaticResource HintText}" Margin="0,0,0,6" />
-                            <StackPanel x:Name="NameSuggestions" Margin="0,0,0,10" />
+                            <TextBlock x:Name="NameSuggestionCount" Style="{StaticResource HintText}" Margin="0,0,0,6" />
+                            <ListBox x:Name="NameSuggestions" Height="220" Margin="0,0,0,10"
+                                     AutomationProperties.Name="Diyalogdan bulunan isim adayları"
+                                     ScrollViewer.CanContentScroll="True"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <WrapPanel Margin="0,2">
+                                            <TextBlock Text="{Binding Label}" Width="170" VerticalAlignment="Center" />
+                                            <Button Content="Karakter olarak ekle" Tag="{Binding Name}"
+                                                    Click="OnAcceptNameSuggestion" Margin="0,0,6,0" />
+                                            <Button Content="Yanlış / sil" Tag="{Binding Name}"
+                                                    Click="OnDismissNameSuggestion" />
+                                        </WrapPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                             <StackPanel x:Name="Voices" />
                         </StackPanel>
                     </Expander>
