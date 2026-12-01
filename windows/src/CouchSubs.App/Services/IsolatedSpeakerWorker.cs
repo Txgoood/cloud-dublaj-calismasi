@@ -172,6 +172,9 @@ internal static class IsolatedSpeakerWorker
                 var frames = data.Length / packet.Channels;
                 var stride = packet.Rate / 16000;
                 SpeakerIdentityResult? identity = null;
+                double? inferenceMs = null;
+                long? learnedSamples = null;
+                string? learnedCharacter = null;
                 for (var frame = 0; frame < frames; frame += stride)
                 {
                     var sum = 0f;
@@ -193,6 +196,7 @@ internal static class IsolatedSpeakerWorker
                         windowLabel = null;
                     samples[count++] = sum / taps;
                     if (count < samples.Length) continue;
+                    var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     var vector = extractor.Extract(samples);
                     if (vector.Length > 0)
                     {
@@ -214,10 +218,17 @@ internal static class IsolatedSpeakerWorker
                                 return extractor.Extract(repeated);
                             }
                             if (learning.Observe(label, windowUtterance, vector, EmbedHalf(0), EmbedHalf(half)))
+                            {
                                 SaveLearned();
+                                learnedSamples = learned.Get(label)?.Count;
+                                learnedCharacter = label;
+                            }
                         }
                         if (!external) result ??= registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
-                        identity = result;
+                        identity = result is { Name: { } named, FromReferenceBank: true } ? result with
+                        {
+                            ReferenceSamples = (references.Get(named)?.Count ?? 0) + (external ? learned.Get(named)?.Count ?? 0 : 0)
+                        } : result;
                         if (refinementId is not null && revision != references.Revision &&
                             baseWriteTime == File.GetLastWriteTimeUtc(GtaReferenceSpeakerBank.DefaultPath))
                         {
@@ -227,9 +238,11 @@ internal static class IsolatedSpeakerWorker
                         if (registry.Count != before)
                             memory.Save(activeGame, registry);
                     }
+                    inferenceMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                     count = 0;
                 }
-                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence, reference = identity?.FromReferenceBank == true, backend = extractor.Backend });
+                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence, reference = identity?.FromReferenceBank == true, backend = extractor.Backend,
+                    inferenceMs, referenceSamples = identity?.ReferenceSamples, learnedSamples, learnedCharacter });
             }
             return 0;
         }

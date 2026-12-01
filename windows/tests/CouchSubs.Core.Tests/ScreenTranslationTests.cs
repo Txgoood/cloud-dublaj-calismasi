@@ -12,6 +12,60 @@ public class ScreenTranslationTests
         new(text, new TextBox(left, top, right, top + height));
 
     [Fact]
+    public async Task AdjacentSentencesShareTheirBubbleButNotTheNextBubble()
+    {
+        var frame = Frame.Blank(200, 200);
+        for (var y = 35; y < 64; y++)
+            for (var x = 93; x < 180; x++)
+                Array.Fill(frame.Pixels, (byte)220, y * frame.Stride + x * 4, 3);
+        var reading = new Reading([
+            Line("Did you find the keys?", .50, .19, .80, .05),
+            Line("Check by the window.", .50, .25, .80, .05),
+            Line("Thanks for checking.", .50, .34, .80, .05)
+        ]);
+        var items = await ScreenTranslation.TranslateOverlayAsync(frame, new LinesReader(reading), new FakeTranslator());
+        Assert.Equal(["Did you find the keys? Check by the window.", "Thanks for checking."],
+            items.Select(item => item.Source));
+    }
+
+    [Fact]
+    public async Task ControllerGlyphIsExcludedFromTranslationAndOverlayBounds()
+    {
+        var glyph = Line("□", .07, .75, .09);
+        var verb = Line("Compare", .10, .75, .18);
+        var noun = Line("prices", .19, .75, .24);
+        var line = Line("□ Compare prices", .07, .75, .24) with { Words = [glyph, verb, noun] };
+        var items = await ScreenTranslation.TranslateOverlayAsync(Image, new LinesReader(new Reading([line])), new FakeTranslator());
+        var result = Assert.Single(items);
+        Assert.Equal("Compare prices", result.Source);
+        Assert.Equal(verb.Box!.Value.Union(noun.Box!.Value), result.Box);
+    }
+
+    [Fact]
+    public void GrowingObjectiveWaitsWhileShortMenuLabelsRemainImmediate()
+    {
+        var gate = new AdaptiveScreenText();
+        var box = new TextBox(.4, .89, .61, .92);
+        Assert.True(gate.CanShow("Photo Mode", box, 0));
+        Assert.False(gate.CanShow("Walk to", box, 0));
+        Assert.False(gate.CanShow("Walk to the", box, 600));
+        Assert.False(gate.CanShow("Walk to the pier", box, 800));
+        Assert.False(gate.CanShow("Walk to the pier", box, 1100));
+        Assert.True(gate.CanShow("Walk to the pier", box, 1250));
+        Assert.False(gate.CanShow("Walk to the pier before sunrise", box, 1270));
+        Assert.False(gate.CanShow("Walk to the pier before sunrise", box, 1769));
+        Assert.True(gate.CanShow("Walk to the pier before sunrise", box, 1870));
+    }
+
+    [Fact]
+    public void EffectsAreRemovedWithoutDeletingRealParentheticalsOrSpeakerNames()
+    {
+        Assert.Equal("Mara: It's behind the shop.", Dubbing.SoundCaption.DialogueOnly("[music fades] Mara: It's behind the shop. (laughs)"));
+        Assert.Empty(Dubbing.SoundCaption.DialogueOnly("[J gunfire nearby]"));
+        Assert.Equal("Owen: Bring the bag (the blue one).", Dubbing.SoundCaption.DialogueOnly("Owen: Bring the bag (the blue one)."));
+    }
+
+    [Fact]
     public void AShiftedMenuLabelReplacesItsOldCopyWithoutHidingOtherRows()
     {
         var old = new ScreenTranslation.Item("Save Game", "Oyunu Kaydet", new TextBox(.08, .34, .21, .36), .02);

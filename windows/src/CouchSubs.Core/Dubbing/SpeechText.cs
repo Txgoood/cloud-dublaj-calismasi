@@ -12,6 +12,7 @@ namespace CouchSubs.Core.Dubbing;
 public sealed record SpokenLine(string English, string Turkish, string? Speaker = null, bool NewTurn = false)
 {
     public bool IdentifiedByAudio { get; init; }
+    public int? DiagnosticId { get; init; }
 }
 
 /// <summary>Pocket TTS Turkish'in duygu etiketleri; etiketsiz cümle düz okunur.</summary>

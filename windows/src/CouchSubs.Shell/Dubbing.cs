@@ -159,7 +159,8 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
 
     private readonly object gate = new();
     private readonly Queue<(SpokenLine Line, DubbingVoice? Preview, long SubmittedMs, Func<bool>? CanStart)> queue = new();
-    private sealed record ReadySpeech(SpeechAudio Audio, bool Preview, long SubmittedMs, SpokenLine Line, Func<bool>? CanStart);
+    private sealed record ReadySpeech(SpeechAudio Audio, bool Preview, long SubmittedMs, long SynthesizedMs,
+        SpokenLine Line, Func<bool>? CanStart);
     private readonly SmartDubbingTimingPolicy timingPolicy = new();
     private int lateLines;
     public bool SmartTiming { get; set; }
@@ -450,7 +451,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             try
             {
                 if (!ready.Preview) PlaybackStarted?.Invoke(ready.Line);
-                await PlayAsync(ready.Audio, ready.Preview ? DubbingOutput.Computer : Output, number);
+                await PlayAsync(ready, ready.Preview ? DubbingOutput.Computer : Output, number);
             }
             finally
             {
@@ -543,7 +544,9 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
                         latencyTracker.Record(lastSynthesisMilliseconds);
                     }
                 }
-                return new ReadySpeech(result, preview is not null, submittedMs, line, canStart);
+                if (preview is null)
+                    LiveDiagnostics.Record("dubbing.synthesis", timer.Elapsed.TotalMilliseconds, line: line.DiagnosticId ?? LiveDiagnostics.LineKey(line.Turkish));
+                return new ReadySpeech(result, preview is not null, submittedMs, Environment.TickCount64, line, canStart);
             }
             catch (OperationCanceledException) when (operationCancellation.IsCancellationRequested)
             {
@@ -568,9 +571,17 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         });
     }
 
-    private async Task PlayAsync(SpeechAudio speech, DubbingOutput output, int number)
+    private async Task PlayAsync(ReadySpeech ready, DubbingOutput output, int number)
     {
+        var speech = ready.Audio;
         var wav = speech.ToWav();
+        if (!ready.Preview)
+        {
+            var now = Environment.TickCount64;
+            var line = ready.Line.DiagnosticId ?? LiveDiagnostics.LineKey(ready.Line.Turkish);
+            LiveDiagnostics.Record("dubbing.playback_queue", now - ready.SynthesizedMs, output.ToString(), line: line);
+            LiveDiagnostics.Record("dubbing.playback_request", now - ready.SubmittedMs, output.ToString(), line: line);
+        }
         var milliseconds = (int)(speech.Duration * 1000);
         if (output == DubbingOutput.Tv)
         {

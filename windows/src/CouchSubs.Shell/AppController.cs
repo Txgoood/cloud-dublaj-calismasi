@@ -1401,6 +1401,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         pipeline = null;
         worldWork.Cancel();
         worldWork = new CancellationTokenSource();
+        worldTextStability = new();
         worldReader = settings.AutoWorldText ? services.MakeReader(settings.SourceLanguage) : null;
         worldTranslator = settings.AutoWorldText ? MakeScreenTranslator(scope) : null;
         nextWorldScan = default;
@@ -1632,6 +1633,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Ayrı OCR/çeviri hattı. Aynı anda tek menü taraması sürer, sonuçlar hazır oldukça gösterilir.
     /// </summary>
+    private AdaptiveScreenText worldTextStability = new();
+
     private void ScheduleWorldText(Frame frame, Frame? previousFrame)
     {
         if (!settings.AutoWorldText || worldReader is null || worldTranslator is null) return;
@@ -1662,6 +1665,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             : now < nextDetailedPcScan || previousFrame is null || !ScreenTranslation.SameScreen(previousFrame, frame)));
         if (pc && regions is null && !quickRead) nextDetailedPcScan = now.AddSeconds(6);
         var englishToTurkish = EnglishToTurkishScreen;
+        var stability = worldTextStability;
         var revision = Volatile.Read(ref worldRevision);
         bool IsCurrentScan() => revision == Volatile.Read(ref worldRevision);
         TextLine? CurrentSubtitle() => pipeline?.CurrentSubtitle;
@@ -1681,7 +1685,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     cancellationToken: cancellation, isCurrent: IsCurrentScan,
                     englishToTurkish: englishToTurkish, currentSubtitle: CurrentSubtitle,
                     isRegionCurrent: box => IsCurrentTextRegion(frame, box), regions: regions,
-                    waitForModel: WaitForDialogueAsync, quickRead: quickRead)
+                    waitForModel: WaitForDialogueAsync, quickRead: quickRead,
+                    stableText: (text, box) => stability.CanShow(text, box, scanTick, englishToTurkish))
                     .ConfigureAwait(false);
                 post(() => ShowResults(results, complete: true));
             }
@@ -2389,12 +2394,17 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             lines.Any(line => string.IsNullOrWhiteSpace(line.Speaker)))
             lastReferenceSpeaker = (candidate, reference.Confidence, Environment.TickCount64, reference.Backend);
 
-        if (candidate is not null)
-            MakeDubber()?.Speak(lines.Select(line =>
-                string.IsNullOrWhiteSpace(line.Speaker)
-                    ? line with { Speaker = candidate, IdentifiedByAudio = true } : line).ToArray(), canStart);
-        else
-            MakeDubber()?.Speak(lines, canStart);
+        foreach (var line in lines)
+        {
+            var hasLabel = !string.IsNullOrWhiteSpace(line.Speaker);
+            var audioMatch = !hasLabel && candidate is not null;
+            LiveDiagnostics.Record("speaker.assignment", source: hasLabel ? "ocr" : audioMatch ? "voice" : "generic",
+                score: audioMatch ? recent?.Confidence : null, samples: audioMatch ? recent?.ReferenceSamples : null,
+                line: line.DiagnosticId ?? LiveDiagnostics.LineKey(line.Turkish), character: hasLabel ? line.Speaker : audioMatch ? candidate : null);
+        }
+        var resolved = candidate is null ? lines : lines.Select(line => string.IsNullOrWhiteSpace(line.Speaker)
+            ? line with { Speaker = candidate, IdentifiedByAudio = true } : line).ToArray();
+        MakeDubber()?.Speak(resolved, canStart);
     }
 
     /// <summary>

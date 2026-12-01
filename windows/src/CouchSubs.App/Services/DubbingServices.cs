@@ -2,6 +2,7 @@
 
 using System.IO;
 using System.Runtime.InteropServices;
+using CouchSubs.Core;
 using CouchSubs.Core.Dubbing;
 using CouchSubs.Shell;
 using CouchSubs.Translation;
@@ -138,7 +139,10 @@ internal sealed partial class WindowsAudioOutput : IAudioOutput
             PlaySound(0, 0, 0);
             if (playing.IsAllocated) playing.Free();
             playing = GCHandle.Alloc(wav, GCHandleType.Pinned);
-            PlaySound(playing.AddrOfPinnedObject(), 0, SndMemory | SndAsync | SndNoDefault);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var accepted = PlaySound(playing.AddrOfPinnedObject(), 0, SndMemory | SndAsync | SndNoDefault);
+            LiveDiagnostics.Record(accepted ? "dubbing.windows.accepted" : "dubbing.windows.failed",
+                System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
 

@@ -246,18 +246,20 @@ public static class ScreenTranslation
         CancellationToken cancellationToken = default, string? subtitle = null, Func<bool>? isCurrent = null,
         bool englishToTurkish = false, Func<TextLine?>? currentSubtitle = null, Func<TextBox, bool>? isRegionCurrent = null,
         IReadOnlyList<CropRegion>? regions = null, Func<CancellationToken, Task>? waitForModel = null,
-        bool quickRead = false)
+        bool quickRead = false, Func<string, TextBox, bool>? stableText = null)
     {
+        var ocrStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         var reading = await Task.Run(() => ReadScreen(frame, reader, regions, cancellationToken, quickRead), cancellationToken)
             .ConfigureAwait(false);
+        LiveDiagnostics.Record("screen.ocr", System.Diagnostics.Stopwatch.GetElapsedTime(ocrStarted).TotalMilliseconds);
         var lines = OverlayLines(reading, englishToTurkish).Where(line => !ExcludeOverlayLine(line));
         var items = new List<Item>();
-        var pending = new List<(string Text, TextBox Box, double Height)>();
-        foreach (var group in OverlayParagraphs(lines))
+        var pending = new List<(string Text, TextBox Box, double Height, bool ControllerHint)>();
+        foreach (var group in OverlayParagraphs(frame, lines))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (isCurrent?.Invoke() == false) return items;
-            if (!CanShow(group.Text, group.Box)) continue;
+            if (!CanShow(group.Text, group.Box) || (!group.ControllerHint && stableText?.Invoke(group.Text, group.Box) == false)) continue;
             var key = MenuChoiceKey(group.Text);
             if (englishToTurkish && TurkishGameLabels.TryGetValue(key, out var gameLabel))
             {
@@ -281,7 +283,10 @@ public static class ScreenTranslation
             if (waitForModel is not null) await waitForModel(cancellationToken).ConfigureAwait(false);
             if (isCurrent?.Invoke() == false) break;
             if (!CanShow(group.Text, group.Box)) continue;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var target = (await translator.TranslateAsync(group.Text, cancellationToken).ConfigureAwait(false)).Trim();
+            LiveDiagnostics.Record("screen.translate", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                line: LiveDiagnostics.LineKey(group.Text));
             if (isCurrent?.Invoke() == false) break;
             if (CanShow(group.Text, group.Box) && Add(group, target)) progress?.Invoke([.. items]);
         }
@@ -289,7 +294,7 @@ public static class ScreenTranslation
 
         bool CanShow(string text, TextBox box) => isRegionCurrent?.Invoke(box) != false && !IsCurrentDialogue(text, box);
 
-        bool Add((string Text, TextBox Box, double Height) group, string target)
+        bool Add((string Text, TextBox Box, double Height, bool ControllerHint) group, string target)
         {
             if (target.Length == 0 || TextMatch.Normalize(group.Text) == TextMatch.Normalize(target))
                 return false;
@@ -373,7 +378,7 @@ public static class ScreenTranslation
             line.Length >= 8 && (" " + source + " ").Contains(" " + line + " ", StringComparison.Ordinal));
     }
 
-    private static IEnumerable<(string Text, TextBox Box, double Height)> OverlayParagraphs(IEnumerable<TextLine> lines)
+    private static IEnumerable<(string Text, TextBox Box, double Height, bool ControllerHint)> OverlayParagraphs(Frame frame, IEnumerable<TextLine> lines)
     {
         var groups = new List<List<TextLine>>();
         foreach (var line in lines)
@@ -386,8 +391,13 @@ public static class ScreenTranslation
                 return !line.IsControllerHint && !previous.IsControllerHint &&
                     box.Top > upper.Top + (upper.Bottom - upper.Top) * .65 &&
                     Math.Abs(box.Left - upper.Left) < (upper.Bottom - upper.Top) * .9 &&
-                    Belongs(box, upper) && !SubtitleStabilizer.EndsSentence(previous.Text) &&
-                    WordCount(previous.Text) >= 4 && char.IsLower(line.Text[0]);
+                    Belongs(box, upper) &&
+                    (SharesBubbleBackground(frame, upper, box) ||
+                     !SubtitleStabilizer.EndsSentence(previous.Text) &&
+                     (WordCount(previous.Text) >= 4 && char.IsLower(line.Text[0]) ||
+                      box.Top - upper.Bottom < (upper.Bottom - upper.Top) * .42 &&
+                      WordCount(previous.Text) >= 3 && WordCount(line.Text) >= 2 &&
+                      char.IsLower(line.Text[0])));
             });
             if (index < 0) groups.Add([line]);
             else groups[index].Add(line);
@@ -397,8 +407,31 @@ public static class ScreenTranslation
         {
             var first = group[0].Box!.Value;
             return (string.Join(' ', group.Select(line => line.Text)),
-                group.Select(line => line.Box!.Value).Aggregate((a, b) => a.Union(b)), first.Bottom - first.Top);
+                group.Select(line => line.Box!.Value).Aggregate((a, b) => a.Union(b)), first.Bottom - first.Top,
+                group[0].IsControllerHint);
         });
+    }
+
+    private static bool SharesBubbleBackground(Frame frame, TextBox upper, TextBox lower)
+    {
+        var h = upper.Bottom - upper.Top;
+        if (frame.Height * h < 6 || lower.Top < upper.Bottom || lower.Top - upper.Bottom > h * .60) return false;
+        var inset = h * frame.Height / frame.Width;
+        var left = Math.Min(upper.Left, lower.Left);
+        var inside = left - inset * .27;
+        var edge = left - inset * 1.25;
+        if (edge < 0) return false;
+        int At(double x, double y) => Math.Clamp((int)(y * frame.Height), 0, frame.Height - 1) * frame.Stride +
+            Math.Clamp((int)(x * frame.Width), 0, frame.Width - 1) * 4;
+        int Difference(int a, int b) => Math.Abs(frame.Pixels[a] - frame.Pixels[b]) +
+            Math.Abs(frame.Pixels[a + 1] - frame.Pixels[b + 1]) + Math.Abs(frame.Pixels[a + 2] - frame.Pixels[b + 2]);
+        var top = (upper.Top + upper.Bottom) * .5;
+        var bottom = (lower.Top + lower.Bottom) * .5;
+        var middle = (upper.Bottom + lower.Top) * .5;
+        var color = At(inside, top);
+        return Difference(color, At(inside, bottom)) <= 30 &&
+            Difference(color, At(inside, middle)) <= 30 &&
+            Difference(color, At(edge, top)) >= 100 && Difference(color, At(edge, bottom)) >= 100;
     }
 
     internal static IEnumerable<TextLine> OverlayLines(Reading reading, bool englishToTurkish = false)
@@ -408,6 +441,7 @@ public static class ScreenTranslation
             ? CurrencyLabel(raw, action) : SplitColumns(raw))
         {
             if (line.Box is not { } box || box.Right <= box.Left || box.Bottom <= box.Top) continue;
+            if (SoundCaption.DialogueOnly(line.Text).Length == 0) continue;
             var prompt = line.IsControllerHint || ButtonPrompts.IsPrompt(line.Text) || IsShortAction(line.Text) ||
                 line.Words.Any(w => IsShortAction(w.Text));
             var words = line.Words;
@@ -415,6 +449,9 @@ public static class ScreenTranslation
                 words.Count(word => IsShortAction(word.Text)) < 2)
             {
                 var cleaned = OcrNoise.Clean(line.Text);
+                if (words.Count == 0)
+                    cleaned = string.Join(' ', cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                        .Where(word => !ButtonPrompts.IsMenuButton(word, prompt)));
                 if (IsWords(cleaned)) yield return line with { Text = cleaned, IsControllerHint = prompt };
                 continue;
             }

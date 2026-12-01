@@ -38,6 +38,7 @@ public static class Program
             return;
         }
         VelopackApp.Build().Run();
+        Services.LocalLiveDiagnostics.Start(Services.AppPaths.Data);
         var app = new App();
         app.InitializeComponent();
         app.Run();

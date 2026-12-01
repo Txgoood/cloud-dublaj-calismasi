@@ -270,6 +270,15 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                         continue;
                     }
                     using var document = JsonDocument.Parse(response);
+                    var reply = document.RootElement;
+                    var referenceSamples = reply.TryGetProperty("referenceSamples", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var total)
+                        ? (long?)total : null;
+                    var backend = reply.TryGetProperty("backend", out var provider) && provider.ValueKind == JsonValueKind.String && provider.GetString() == "DirectML" ? "DirectML" : "CPU";
+                    if (reply.TryGetProperty("inferenceMs", out var elapsed) && elapsed.ValueKind == JsonValueKind.Number && elapsed.TryGetDouble(out var duration))
+                        CouchSubs.Core.LiveDiagnostics.Record("speaker.inference", duration, backend, samples: referenceSamples);
+                    if (reply.TryGetProperty("learnedSamples", out var learned) && learned.ValueKind == JsonValueKind.Number && learned.TryGetInt64(out var added))
+                        CouchSubs.Core.LiveDiagnostics.Record("speaker.learned", source: "ocr+voice", samples: added,
+                            character: reply.GetProperty("learnedCharacter").GetString());
                     if (document.RootElement.TryGetProperty("speaker", out var speaker) &&
                         speaker.ValueKind == JsonValueKind.String &&
                         document.RootElement.TryGetProperty("confidence", out var score) &&
@@ -284,9 +293,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                                 {
                                     var reference = document.RootElement.TryGetProperty("reference", out var flag) &&
                                         flag.ValueKind == JsonValueKind.True;
-                                    var backend = document.RootElement.TryGetProperty("backend", out var provider) &&
-                                        provider.ValueKind == JsonValueKind.String && provider.GetString() == "DirectML" ? "DirectML" : "CPU";
-                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence, reference, backend);
+                                    latest = new SpeakerIdentityResult(name, SpeakerIdentitySource.VoiceEmbedding, confidence, reference, backend, referenceSamples);
                                     latestAt = Environment.TickCount64;
                                 }
                             }

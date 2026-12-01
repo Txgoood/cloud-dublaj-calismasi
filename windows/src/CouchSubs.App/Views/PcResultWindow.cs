@@ -4,6 +4,7 @@ using System.Windows;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using CouchSubs.App.Services;
+using CouchSubs.Core;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -111,6 +112,13 @@ public sealed class PcResultWindow : Window
             try { SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, WdaExcludeFromCapture); }
             catch (Exception) { /* daha eski Windows'ta desteklenmez */ }
         };
+        var rendered = false;
+        if (isSubtitle)
+            ContentRendered += (_, _) =>
+            {
+                rendered = true;
+                LiveDiagnostics.Record("subtitle.tr.visible", line: LiveDiagnostics.LineKey(text));
+            };
         MouseLeftButtonDown += (_, _) => Close();
 
         timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1500, milliseconds)) };
@@ -119,6 +127,7 @@ public sealed class PcResultWindow : Window
         Closed += (_, _) =>
         {
             timer.Stop();
+            if (rendered) LiveDiagnostics.Record("subtitle.tr.hidden", line: LiveDiagnostics.LineKey(text));
             if (ReferenceEquals(current, this)) current = null;
         };
     }

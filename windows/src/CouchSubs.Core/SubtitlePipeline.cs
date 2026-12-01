@@ -35,6 +35,25 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Son okunan satırlar; kare değişmediyse yeniden okunmaz, bunlar kullanılır.</summary>
     private Reading lastReading = Reading.Empty;
     private TextLine? currentSubtitle;
+    private string observedSource = "";
+    private int? sentTranslationId;
+
+    private void LogTranslationCleared()
+    {
+        if (sentTranslationId is not { } id) return;
+        LiveDiagnostics.Record("subtitle.tr.clear_sent", line: id);
+        sentTranslationId = null;
+    }
+
+    private void LogSource(string text, long tick)
+    {
+        if (string.Equals(observedSource, text, StringComparison.Ordinal)) return;
+        if (observedSource.Length > 0)
+            LiveDiagnostics.Record("subtitle.en.hidden", line: LiveDiagnostics.LineKey(observedSource), tick: tick);
+        observedSource = text;
+        if (text.Length > 0)
+            LiveDiagnostics.Record("subtitle.en.visible", line: LiveDiagnostics.LineKey(text), tick: tick);
+    }
 
     /// <summary>Read timing setting without rebuilding translator or PS5 stream.</summary>
     public SubtitleTimingMode TimingMode { get; set; } = SubtitleTimingMode.Adaptive;
@@ -80,7 +99,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     plan = schedule.Plan(RegionCropper.Signature(area));
                     if (plan.Reuse) return lastReading;
                 }
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 var read = reader.ReadLines(area, plan.Deep);
+                LiveDiagnostics.Record("subtitle.ocr", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 lock (gate)
                 {
                     if (readSession != session) return Reading.Empty;
@@ -96,7 +117,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // Alandaki menü ve köşe göstergeleri de altyazı değildir; yalnız altyazı bloğu çevrilir ve kutusu ona göre olur.
         var area = new TextBox(region.Left, region.Top, region.Right, region.Bottom);
         var cleanRead = raw.WithoutButtonPrompts().WithoutOcrNoise();
-        var cleaned = new Reading(cleanRead.Lines.Select(line => line with { Text = DialogueOcr.CleanLabel(line.Text) }));
+        var cleaned = new Reading(cleanRead.Lines.Select(line => line with { Text = DialogueOcr.CleanLabel(SoundCaption.DialogueOnly(line.Text)) }));
         // Prefer a real subtitle when gameplay instructions share the crop.
         // An isolated instruction may still be shown visually.
         var dialogue = new Reading(cleaned.Lines.Where(line => !DialogueTextFilter.IsInterface(line.Text) &&
@@ -114,6 +135,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             var observed = TextMatch.Normalize(dialogue.Text);
             var seenAgain = TextMatch.IsSimilar(observed, previousSpeechReading);
             var speechEligible = DialogueTextFilter.CanSpeak(dialogue.Text, detected, seenAgain);
+            LogSource(speechEligible ? dialogue.Text : "", capturedAt);
             previousSpeechReading = observed;
             var now = Environment.TickCount64;
             if (SpeakerObservation is { } observe)
@@ -136,11 +158,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 case StabilizerKind.Clear:
                     lineOnScreen = null;
                     sender.Clear();
+                    LogTranslationCleared();
                     break;
                 case StabilizerKind.Translate:
                     // English switched to a NEW line: remove the previous
                     // translated subtitle before a delayed translation arrives.
                     sender.ClearForNewLine();
+                    LogTranslationCleared();
                     latestTranslation?.Cancel();
                     var tokenSource = new CancellationTokenSource();
                     latestTranslation = tokenSource;
@@ -200,9 +224,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         CancellationToken token)
     {
         string translated;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             translated = await translator.TranslateAsync(source, token);
+            LiveDiagnostics.Record("subtitle.translate", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                line: LiveDiagnostics.LineKey(source));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -241,6 +268,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             // Satır hâlâ ekrandaysa kalkınca silinir; kalktıysa okunacak kadar gösterilir.
             var duration = SubtitleDuration(translated, TimingMode);
             sender.SendSubtitle(translated, duration, box);
+            sentTranslationId = LiveDiagnostics.LineKey(translated);
+            LiveDiagnostics.Record("subtitle.tr.sent", source: LiveDiagnostics.LineKey(source).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                line: sentTranslationId);
             LastPair = (source, translated);
             LastBox = box;
             speech = speechEligible && number == lastSpeechRequested ? SpeechReady : null;
@@ -265,7 +295,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             // Birçok ITextTranslator uygulaması SpokenLines özelliğini desteklemez ve boş
             // liste döndürür. Çeviri TV'de görünürken sesin tamamen susmasını önle:
             // konuşmacı ataması varsa koru, yoksa GÖSTERİLEN Türkçe metni seslendir.
-            speech(lines is { Count: > 0 } ? lines : SubtitleDialogue.Parse(source, translated), () => CanStartSpeech(current, number));
+            var spoken = lines is { Count: > 0 } ? lines : SubtitleDialogue.Parse(source, translated);
+            var lineId = LiveDiagnostics.LineKey(translated);
+            speech(spoken.Select(line => line with { DiagnosticId = lineId }).ToArray(),
+                () => CanStartSpeech(current, number));
         }
     }
 
@@ -290,9 +323,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             lastDispatchedSpeech = "";
             lastDispatchedSpeechSeen = 0;
             lastReading = Reading.Empty;
+            LogSource("", Environment.TickCount64);
             Volatile.Write(ref currentSubtitle, null);
             schedule.Reset();
             if (stabilizer.Reset() == StabilizerAction.Clear) sender.Clear();
+            LogTranslationCleared();
         }
     }
 }

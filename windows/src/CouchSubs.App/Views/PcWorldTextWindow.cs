@@ -21,6 +21,7 @@ public sealed class PcWorldTextWindow : Window
     private readonly DispatcherTimer expiry = new();
     private readonly string displayId;
     private IReadOnlyList<ScreenTranslation.Item> items = [];
+    private HashSet<int> displayed = [];
     private const int GwlExstyle = -20;
     private static readonly nint WsExTransparent = (nint)0x20;
     private static readonly nint WsExNoactivate = (nint)0x08000000;
@@ -94,6 +95,7 @@ public sealed class PcWorldTextWindow : Window
         Closed += (_, _) =>
         {
             expiry.Stop();
+            RecordDisplayed([]);
             if (ReferenceEquals(current, this)) current = null;
         };
     }
@@ -101,6 +103,7 @@ public sealed class PcWorldTextWindow : Window
     private void RenderItems()
     {
         content.Children.Clear();
+        var visible = new HashSet<int>();
         foreach (var item in items)
         {
             var box = item.Box;
@@ -137,7 +140,18 @@ public sealed class PcWorldTextWindow : Window
             Canvas.SetLeft(panel, Math.Max(0, box.Left * content.ActualWidth - 1));
             Canvas.SetTop(panel, Math.Max(0, box.Top * content.ActualHeight - 1));
             content.Children.Add(panel);
+            visible.Add(LiveDiagnostics.LineKey(item.Translation));
         }
+        RecordDisplayed(visible);
+    }
+
+    private void RecordDisplayed(HashSet<int> visible)
+    {
+        foreach (var line in displayed)
+            if (!visible.Contains(line)) LiveDiagnostics.Record("screen.tr.hidden", line: line);
+        foreach (var line in visible)
+            if (!displayed.Contains(line)) LiveDiagnostics.Record("screen.tr.visible", line: line);
+        displayed = visible;
     }
 
     private static Color ParseColor(string value) => (Color)ColorConverter.ConvertFromString(value);
