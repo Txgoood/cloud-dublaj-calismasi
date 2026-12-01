@@ -5,7 +5,11 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using CouchSubs.App.Services;
 using CouchSubs.Core;
+using CouchSubs.Core.Dubbing;
+using System.Windows.Documents;
+using System.Windows.Media.Effects;
 using System.Windows.Controls;
+using TextBox = CouchSubs.Core.TextBox;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -46,13 +50,14 @@ public sealed class PcResultWindow : Window
     }
 
     /// <summary>PC oyun çevirisini seçilen laptop/Agon ekranında göster.</summary>
-    public static void DisplayOnMonitor(string text, int milliseconds, string displayId)
+    public static void DisplayOnMonitor(string text, int milliseconds, string displayId, TextBox? sourceBox,
+        IReadOnlyList<SubtitleDisplayLine>? lines)
     {
         current?.Close();
         System.Drawing.Rectangle? bounds;
         try { bounds = WindowsGameScreenCapture.BoundsFor(displayId); }
         catch (InvalidOperationException) { bounds = null; }
-        current = new PcResultWindow(text, milliseconds, bounds, isSubtitle: true);
+        current = new PcResultWindow(text, milliseconds, bounds, isSubtitle: true, sourceBox: sourceBox, lines: lines);
         current.Show();
     }
 
@@ -61,7 +66,8 @@ public sealed class PcResultWindow : Window
         if (current is { isSubtitle: true } window) window.Close();
     }
 
-    private PcResultWindow(string text, int milliseconds, System.Drawing.Rectangle? screen = null, bool isSubtitle = false)
+    private PcResultWindow(string text, int milliseconds, System.Drawing.Rectangle? screen = null, bool isSubtitle = false,
+        TextBox? sourceBox = null, IReadOnlyList<SubtitleDisplayLine>? lines = null)
     {
         this.isSubtitle = isSubtitle;
         monitorBounds = screen;
@@ -77,19 +83,35 @@ public sealed class PcResultWindow : Window
         MaxWidth = (monitorBounds?.Width ?? work.Width) * 0.7;
         Cursor = Cursors.Hand;
 
-        Content = new Border
+        var cover = screen.HasValue && SubtitlePresentation.IsReliableBox(sourceBox);
+        var label = new TextBlock
         {
-            Background = new SolidColorBrush(Color.FromArgb(0xEE, 0, 0, 0)),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(20, 14, 20, 14),
-            Child = new TextBlock
-            {
-                Text = text,
-                Foreground = Brushes.White,
-                FontSize = 24,
-                TextWrapping = TextWrapping.Wrap,
-            },
+            Foreground = Brushes.White, FontSize = 24, TextWrapping = TextWrapping.Wrap,
+            TextAlignment = isSubtitle ? TextAlignment.Center : TextAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center
         };
+        if (lines is not { Count: > 0 }) label.Text = text;
+        else foreach (var line in lines)
+        {
+            if (label.Inlines.Count > 0) label.Inlines.Add(new LineBreak());
+            if (line.Speaker is { } speaker && line.Color is { } color)
+                label.Inlines.Add(new Run(speaker + ": ")
+                {
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color))
+                });
+            label.Inlines.Add(new Run(line.Text));
+        }
+        var backdrop = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(cover ? (byte)0xF5 : isSubtitle ? (byte)0xCE : (byte)0xEE, 0, 0, 0)),
+            CornerRadius = new CornerRadius(isSubtitle ? 6 : 12)
+        };
+        if (cover) backdrop.Effect = new DropShadowEffect { Color = Colors.Black, ShadowDepth = 0, BlurRadius = 11, Opacity = .8 };
+        var panel = new Grid { Margin = cover ? new Thickness(7) : new Thickness(0) };
+        label.Margin = isSubtitle ? new Thickness(8, 2, 8, 2) : new Thickness(20, 14, 20, 14);
+        panel.Children.Add(backdrop);
+        panel.Children.Add(label);
+        Content = panel;
 
         // Boyut ölçüldükten sonra altta ortaya yerleştirilir.
         Loaded += (_, _) =>
@@ -106,8 +128,25 @@ public sealed class PcResultWindow : Window
             var dpi = source?.CompositionTarget?.TransformFromDevice ?? System.Windows.Media.Matrix.Identity;
             var topLeft = dpi.Transform(new System.Windows.Point(bounds.Value.Left, bounds.Value.Top));
             var bottomRight = dpi.Transform(new System.Windows.Point(bounds.Value.Right, bounds.Value.Bottom));
-            Left = topLeft.X + ((bottomRight.X - topLeft.X - ActualWidth) / 2);
-            Top = bottomRight.Y - ActualHeight - 40;
+            var width = bottomRight.X - topLeft.X;
+            var height = bottomRight.Y - topLeft.Y;
+            if (cover && sourceBox is { } box)
+            {
+                MaxWidth = width;
+                MinWidth = Math.Min(width, (box.Right - box.Left) * width + 22);
+                MinHeight = Math.Min(height, (box.Bottom - box.Top) * height + 22);
+                label.FontSize = Math.Clamp(height * .027, 16, 52);
+                UpdateLayout();
+                Left = Math.Clamp(topLeft.X + (box.Left + box.Right) * width / 2 - ActualWidth / 2,
+                    topLeft.X, Math.Max(topLeft.X, bottomRight.X - ActualWidth));
+                Top = Math.Clamp(topLeft.Y + (box.Top + box.Bottom) * height / 2 - ActualHeight / 2,
+                    topLeft.Y, Math.Max(topLeft.Y, bottomRight.Y - ActualHeight));
+            }
+            else
+            {
+                Left = topLeft.X + (width - ActualWidth) / 2;
+                Top = bottomRight.Y - ActualHeight - 40;
+            }
             // Overlay'in tekrar OCR'a girip döngü oluşturmasını önle.
             try { SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, WdaExcludeFromCapture); }
             catch (Exception) { /* daha eski Windows'ta desteklenmez */ }

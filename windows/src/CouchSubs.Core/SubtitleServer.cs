@@ -48,6 +48,8 @@ public interface ISubtitleSender
     /// <param name="box">Oyundaki İngilizce altyazının ekrandaki yeri (kenarlara oranla); TV çeviriyi buna göre yerleştirir.</param>
     void SendSubtitle(string text, int durationMs = 15000, TextBox? box = null);
     void Clear();
+    void SendDialogueSubtitle(string text, int durationMs, TextBox? box, IReadOnlyList<CouchSubs.Core.Dubbing.SubtitleDisplayLine> lines) =>
+        SendSubtitle(text, durationMs, box);
     /// <summary>New English line arrived: discard the old Turkish line immediately.</summary>
     void ClearForNewLine() => Clear();
 }
@@ -137,7 +139,14 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
     public void SendSubtitle(string text, int durationMs = 15000, TextBox? box = null) => SendSubtitle(text, durationMs, box, false);
 
     /// <param name="paragraphs">true ise metin satır satır, sola yaslı gösterilir (görev paneli gibi başlık ve maddeli yazılar).</param>
-    public void SendSubtitle(string text, int durationMs, TextBox? box, bool paragraphs)
+    public void SendDialogueSubtitle(string text, int durationMs, TextBox? box, IReadOnlyList<CouchSubs.Core.Dubbing.SubtitleDisplayLine> lines) =>
+        SendSubtitle(text, durationMs, box, false, lines);
+
+    public void SendSubtitle(string text, int durationMs, TextBox? box, bool paragraphs) =>
+        SendSubtitle(text, durationMs, box, paragraphs, null);
+
+    private void SendSubtitle(string text, int durationMs, TextBox? box, bool paragraphs,
+        IReadOnlyList<CouchSubs.Core.Dubbing.SubtitleDisplayLine>? lines)
     {
         var json = new SortedDictionary<string, object>
         {
@@ -146,6 +155,7 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
             ["text"] = text,
         };
         if (paragraphs) json["paragraphs"] = true;
+        if (lines is { Count: > 0 }) json["lines"] = lines.Select(line => new { text = line.Text, speaker = line.Speaker, color = line.Color }).ToArray();
         if (box is { } b) json["box"] = BoxJson(b);
         Broadcast(Frame("subtitle", json));
     }

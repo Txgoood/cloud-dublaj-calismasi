@@ -37,7 +37,8 @@ html, body {
   position: absolute;
   z-index: 9;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.97);
+  background: rgba(0, 0, 0, 0.96);
+  box-shadow: 0 0 10px 4px rgba(0, 0, 0, 0.65);
 }
 #subtitle-cover.hidden { display: none; }
 
@@ -57,7 +58,8 @@ html, body {
   padding: 2px 6px;
   border-radius: 6px;
   /* Altındaki İngilizce yazı seçilmesin diye altyazı örtüsü kadar koyu. */
-  background: rgba(0, 0, 0, 0.97);
+  background: rgba(0, 0, 0, 0.96);
+  box-shadow: 0 0 10px 4px rgba(0, 0, 0, 0.65);
   color: #fff;
   font-weight: 600;
   line-height: 1.15;
@@ -104,6 +106,14 @@ html, body {
   text-shadow: 0 2px 4px #000;
 }
 
+
+#subtitle-text.dialogue {
+  color: #fff !important;
+  padding: 3px 10px;
+  border-radius: 6px;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+}
+#subtitle-text.dialogue.covered { background: transparent !important; }
 
 /* Panel ve bekleme ekranı: design/tokens.json'un koyu tema renkleri (docs/TASARIM.md). */
 #panel {

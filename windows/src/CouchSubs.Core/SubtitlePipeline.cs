@@ -267,7 +267,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             lastShown = number;
             // Satır hâlâ ekrandaysa kalkınca silinir; kalktıysa okunacak kadar gösterilir.
             var duration = SubtitleDuration(translated, TimingMode);
-            sender.SendSubtitle(translated, duration, box);
+            if (speechEligible)
+                sender.SendDialogueSubtitle(translated, duration, SubtitlePresentation.IsReliableBox(box) ? box : null,
+                    SubtitlePresentation.Lines(source, translated, KnownSpeaker));
+            else sender.SendSubtitle(translated, duration, box);
             sentTranslationId = LiveDiagnostics.LineKey(translated);
             LiveDiagnostics.Record("subtitle.tr.sent", source: LiveDiagnostics.LineKey(source).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 line: sentTranslationId);

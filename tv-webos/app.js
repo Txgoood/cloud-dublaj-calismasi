@@ -154,7 +154,7 @@
   }
 
   // paragraphs: görev paneli gibi başlık ve maddeli yazılar satır satır, sola yaslı gösterilir.
-  function showSubtitle(text, duration, box, paragraphs) {
+  function showSubtitle(text, duration, box, paragraphs, lines) {
     // Önceki satır artık ayrıca gösterilmez: iki kutu üst üste binmiş gibi görünüyor, aynı cümlenin iki okunuşu
     // da ikinci çeviri gibi duruyordu. Yeni satır eskisinin yerine geçer.
     hidePrevious();
@@ -163,7 +163,23 @@
     holdUntil = shownAt + (subtitleTiming === 'matchenglish' ? 0 :
       subtitleTiming === 'extended' ? Math.min(10000, readingMs + 2200) : readingMs);
     currentBox = validBox(box);
-    $('subtitle-text').textContent = text;
+    var caption = $('subtitle-text');
+    caption.textContent = text;
+    caption.className = '';
+    if (Array.isArray(lines) && lines.length && lines.every(function (line) { return line && typeof line.text === 'string'; })) {
+      caption.textContent = '';
+      caption.className = 'dialogue';
+      lines.forEach(function (line, index) {
+        if (index) caption.appendChild(document.createElement('br'));
+        if (typeof line.speaker === 'string' && /^#[0-9a-f]{6}$/i.test(line.color)) {
+          var name = document.createElement('span');
+          name.style.color = line.color;
+          name.textContent = line.speaker + ': ';
+          caption.appendChild(name);
+        }
+        caption.appendChild(document.createTextNode(line.text));
+      });
+    }
     $('subtitle-text').style.whiteSpace = paragraphs ? 'pre-line' : '';
     $('subtitle-text').style.textAlign = paragraphs ? 'left' : '';
     $('subtitle').className = '';
@@ -331,6 +347,8 @@
     el.style.top = 'auto';
     el.style.bottom = bottomPercent + '%';
     cover.className = 'hidden';
+    var caption = $('subtitle-text');
+    caption.classList.remove('covered');
     // Altyazı yokken (ör. ayar değişince yeniden yerleşirken) örtü tek başına boş siyah kutu olarak kalmasın.
     if (!box || el.className === 'hidden') return;
 
@@ -355,6 +373,7 @@
       cover.style.width = ((box.right - box.left + 2 * pad) * 100) + '%';
       cover.style.height = ((box.bottom - box.top + 2 * pad) * 100) + '%';
       cover.className = '';
+      if (caption.classList.contains('dialogue')) caption.classList.add('covered');
       var middle = (1 - (box.top + box.bottom) / 2) * height;
       el.style.bottom = Math.max(0, Math.round(middle - $('subtitle-text').offsetHeight / 2)) + 'px';
     } else if (mode === 'above') {
@@ -379,6 +398,7 @@
     el.style.top = 'auto';
     el.style.bottom = bottomPercent + '%';
     cover.className = 'hidden';
+    $('subtitle-text').classList.remove('covered');
   }
 
   function applyStyle(style) {
@@ -484,7 +504,7 @@
     onEvent('subtitle', function (data) {
       diag.subtitles++;
       renderDiag();
-      if (data.text) showSubtitle(data.text, data.duration, data.box, data.paragraphs === true);
+      if (data.text) showSubtitle(data.text, data.duration, data.box, data.paragraphs === true, data.lines);
     });
     onEvent('clear', onClear);
     onEvent('replace-clear', onReplaceClear);

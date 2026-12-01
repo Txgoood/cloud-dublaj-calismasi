@@ -170,7 +170,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public IReadOnlyList<GameDisplay> PcDisplays => services.GameScreen?.Displays() ?? [];
     public string? PcCaptureError { get => pcCaptureError; private set => Set(ref pcCaptureError, value); }
     public string? StartError { get => startError; private set => Set(ref startError, value); }
-    public event Action<string, int, string>? PcSubtitleReady;
+    public event Action<string, int, string, TextBox?, IReadOnlyList<SubtitleDisplayLine>?>? PcSubtitleReady;
     public event Action? PcSubtitleClear;
     public event Action<string, string>? InspectionSubtitle;
     public event Action<SpokenLine>? InspectionPlayback;
@@ -631,7 +631,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (settings.Source == GameSource.Pc)
         {
-            PcSubtitleReady?.Invoke("Türkçe altyazı testi — PC ekranı", 5000, settings.PcDisplayId);
+            PcSubtitleReady?.Invoke("Türkçe altyazı testi — PC ekranı", 5000, settings.PcDisplayId, null, null);
             return;
         }
         server.SendStyle(settings.Style);
@@ -778,7 +778,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private DateTime screenShownUntil;
     private Frame? screenSource;
     private ScreenOverlay? manualOverlay;
-    private sealed record PcCaption(TextLine Source, string Translation, string Display, long Until);
+    private sealed record PcCaption(TextLine Source, string Translation, string Display, long Until, bool Cover);
     private sealed record PcOverlay(IReadOnlyList<ScreenTranslation.Item> Items, string Display, long Until);
     private const int WorldOverlayDuration = 9000;
     private const int WorldOverlayRenewalMargin = 2000;
@@ -929,7 +929,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (overlay.Until <= now) return false;
         var items = overlay.Items;
         var ownsCaption = false;
-        if (pcCaption is { } caption && caption.Until > now && caption.Display == overlay.Display)
+        if (pcCaption is { Cover: false } caption && caption.Until > now && caption.Display == overlay.Display)
             items = ScreenCaptionOwnership.PreferPositioned(items, caption.Source, caption.Translation, out ownsCaption);
         if (captionChanged && !ownsCaption && !pcOverlayOwnedCaption) return false;
         pcOverlayOwnedCaption = ownsCaption;
@@ -944,9 +944,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         var duration = SubtitlePipeline.ReadingTime(translation);
         var display = settings.PcDisplayId;
-        pcCaption = new PcCaption(new TextLine(source, box), translation, display, Environment.TickCount64 + duration);
-        if (pcOverlay is { } overlay && overlay.Display == display && DrawPcOverlay(overlay, captionChanged: true)) return;
-        PcSubtitleReady?.Invoke(translation, duration, display);
+        var cover = settings.Style.Placement == SubtitlePlacement.Cover && SubtitlePresentation.IsReliableBox(box);
+        pcCaption = new PcCaption(new TextLine(source, box), translation, display, Environment.TickCount64 + duration, cover);
+        if (!cover && pcOverlay is { } overlay && overlay.Display == display && DrawPcOverlay(overlay, captionChanged: true)) return;
+        var lines = SubtitlePresentation.Lines(source, translation, label => settings.Dubbing.Cast.UsesGtaCatalog &&
+            GtaCharacterCatalog.MatchSpeaker(label) is not null);
+        PcSubtitleReady?.Invoke(translation, duration, display, cover ? box : null, lines);
     }
 
     private void RefreshScreenOverlay()
