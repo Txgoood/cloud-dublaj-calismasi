@@ -74,11 +74,11 @@ internal static class IsolatedSpeakerWorker
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { }
             }
             var learning = new PxPlayProfileLearning(references, learned);
-            void SaveLearned()
+            bool SaveLearned()
             {
-                if (learnedModel is null) return;
-                try { learned.Save(learnedPath, learnedModel); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                if (learnedModel is null) return false;
+                try { learned.Save(learnedPath, learnedModel); return true; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
             }
             var memory = new GameSpeakerMemory(GameSpeakerMemory.DefaultDirectory);
             string? activeGame = null;
@@ -158,15 +158,7 @@ internal static class IsolatedSpeakerWorker
                 try { bytes = Convert.FromBase64String(packet.Pcm); }
                 catch (FormatException) { return 7; }
                 if (bytes.Length is < 2 or > 192000 || bytes.Length % (2 * packet.Channels) != 0) return 8;
-                if (!packet.Speech)
-                {
-                    count = 0;
-                    references.ResetContinuity();
-                    Reply(new { protocol = 1, ready = true, modelLoaded = true });
-                    continue;
-                }
-                if (external && packet.Label is not null &&
-                    (packet.Label != windowLabel || packet.Utterance != windowUtterance)) count = 0;
+
                 var data = new short[bytes.Length / 2];
                 Buffer.BlockCopy(bytes, 0, data, 0, bytes.Length);
                 var frames = data.Length / packet.Channels;
@@ -174,8 +166,23 @@ internal static class IsolatedSpeakerWorker
                 SpeakerIdentityResult? identity = null;
                 double? inferenceMs = null;
                 long? learnedSamples = null;
-                string? learnedCharacter = null;
-                for (var frame = 0; frame < frames; frame += stride)
+                string? learnedCharacter = null, matchStatus = null, enrollmentStatus = null;
+                float? best = null, runnerUp = null;
+                int? pendingSamples = null;
+                var ended = !packet.Speech || external && count > 0 &&
+                    (packet.Label != windowLabel || packet.Label is not null && packet.Utterance != windowUtterance);
+                if (ended)
+                {
+                    if (external && PxPlayEnrollmentWindow.CanEnroll(count, complete: false, windowLabel)) Evaluate(complete: false);
+                    else if (external && windowLabel is not null && count > 0)
+                    {
+                        enrollmentStatus = "short_window";
+                        learnedCharacter = windowLabel;
+                    }
+                    count = 0;
+                    references.ResetContinuity();
+                }
+                for (var frame = 0; packet.Speech && frame < frames; frame += stride)
                 {
                     var sum = 0f;
                     var taps = 0;
@@ -196,32 +203,42 @@ internal static class IsolatedSpeakerWorker
                         windowLabel = null;
                     samples[count++] = sum / taps;
                     if (count < samples.Length) continue;
+                    Evaluate(complete: true);
+                    count = 0;
+                }
+                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence,
+                    reference = identity?.FromReferenceBank == true, backend = extractor.Backend, inferenceMs,
+                    referenceSamples = identity?.ReferenceSamples, learnedSamples, learnedCharacter, matchStatus, best, runnerUp,
+                    enrollmentStatus, pendingSamples });
+
+                void Evaluate(bool complete)
+                {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var vector = extractor.Extract(samples);
+                    var vector = extractor.Extract(complete ? samples : PxPlayEnrollmentWindow.Repeat(samples.AsSpan(0, count), samples.Length));
                     if (vector.Length > 0)
                     {
                         var before = registry.Count;
                         var revision = references.Revision;
                         var gta = GtaReferenceSpeakerBank.AppliesTo(activeGame);
-                        var result = gta ? references.Match(vector, allowRefinement: !external,
-                            Environment.TickCount64, supplemental: external ? learned : null) : null;
+                        var result = complete && gta ? references.Match(vector, allowRefinement: !external,
+                            Environment.TickCount64, supplemental: external ? learned : null,
+                            observe: (status, first, second) => (matchStatus, best, runnerUp) = (status, first, second)) : null;
                         if (external && gta && learnedModel is not null && windowLabel is { } label &&
                             attempted.Count < 16384 && attempted.Add((label, windowUtterance)))
                         {
                             // Compare actual halves independently using the warmed fixed-size graph.
-                            var repeated = new float[samples.Length];
-                            var half = samples.Length / 2;
-                            float[] EmbedHalf(int offset)
+                            var half = count / 2;
+                            float[] EmbedHalf(int offset) => extractor.Extract(
+                                PxPlayEnrollmentWindow.Repeat(samples.AsSpan(offset, half), samples.Length));
+                            var accepted = learning.Observe(label, windowUtterance, vector, EmbedHalf(0), EmbedHalf(half),
+                                out var decision, out var acceptedSamples);
+                            enrollmentStatus = decision;
+                            pendingSamples = acceptedSamples;
+                            learnedCharacter = label;
+                            if (accepted)
                             {
-                                Array.Copy(samples, offset, repeated, 0, half);
-                                Array.Copy(samples, offset, repeated, half, half);
-                                return extractor.Extract(repeated);
-                            }
-                            if (learning.Observe(label, windowUtterance, vector, EmbedHalf(0), EmbedHalf(half)))
-                            {
-                                SaveLearned();
-                                learnedSamples = learned.Get(label)?.Count;
-                                learnedCharacter = label;
+                                if (SaveLearned()) learnedSamples = learned.Get(label)?.Count;
+                                else enrollmentStatus = "profile_write_failed";
                             }
                         }
                         if (!external) result ??= registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
@@ -239,10 +256,7 @@ internal static class IsolatedSpeakerWorker
                             memory.Save(activeGame, registry);
                     }
                     inferenceMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                    count = 0;
                 }
-                Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence, reference = identity?.FromReferenceBank == true, backend = extractor.Backend,
-                    inferenceMs, referenceSamples = identity?.ReferenceSamples, learnedSamples, learnedCharacter });
             }
             return 0;
         }

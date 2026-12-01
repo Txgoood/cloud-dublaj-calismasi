@@ -24,4 +24,15 @@ public sealed class SubtitlePresentationTests
         Assert.False(SubtitlePresentation.IsReliableBox(new TextBox(.01, .01, .99, .99)));
         Assert.True(SubtitlePresentation.IsReliableBox(new TextBox(.4, .85, .6, .89)));
     }
+
+    [Fact]
+    public void LanguagePrefixIsNotANameAndOnlyGenericLabelIsNormalized()
+    {
+        var entries = SubtitlePresentation.Lines("In Italian: We can go.\nLocål: Hi.\nBRIÁN: Bye.",
+            "İtalyanca: Gidebiliriz.\nLocål: Merhaba.\nBRIÁN: Hoşça kal.", _ => true);
+        Assert.Equal(new SubtitleDisplayLine("Gidebiliriz."), entries[0]);
+        Assert.Equal("Local", entries[1].Speaker);
+        Assert.Equal("Merhaba.", entries[1].Text);
+        Assert.Equal("BRIÁN", entries[2].Speaker);
+    }
 }

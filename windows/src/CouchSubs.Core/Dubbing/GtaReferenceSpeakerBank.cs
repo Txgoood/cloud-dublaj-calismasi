@@ -140,9 +140,13 @@ public sealed class GtaReferenceSpeakerBank
     }
 
     public SpeakerIdentityResult? Match(float[] input, bool allowRefinement = false, long nowMs = 0,
-        GtaReferenceSpeakerBank? supplemental = null)
+        GtaReferenceSpeakerBank? supplemental = null, Action<string, float?, float?>? observe = null)
     {
-        if (Normalize(input) is not { } vector) return null;
+        if (Normalize(input) is not { } vector)
+        {
+            observe?.Invoke("invalid_embedding", null, null);
+            return null;
+        }
         string? name = null;
         float first = -1, second = -1;
         var candidates = supplemental is null ? profiles.Keys.AsEnumerable() : profiles.Keys.Union(supplemental.profiles.Keys);
@@ -158,7 +162,10 @@ public sealed class GtaReferenceSpeakerBank
             }
             else second = Math.Max(second, score);
         }
-        if (name is null || first < 0.90f || first - second < 0.08f)
+        var outcome = name is null ? "no_profile" : first < 0.90f ? "low_score" :
+            first - second < 0.08f ? "close_candidate" : "matched";
+        observe?.Invoke(outcome, name is null ? null : first, second < -0.99f ? null : second);
+        if (outcome != "matched" || name is null)
         {
             if (allowRefinement) ResetContinuity();
             return null;

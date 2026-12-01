@@ -135,6 +135,28 @@ public class DubberTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PcPlaybackOnlyCutsAnObsoleteLongTailWhenReplacementIsReady(bool replaces)
+    {
+        var synth = new FakeSynth { SampleCount = 48000 };
+        var audio = new FakeAudio();
+        using var server = new SubtitleServer(0);
+        await using var dubber = new Dubber(new FakeModel(synth), audio, () => server, () => 8787,
+            action => action()) { Output = DubbingOutput.Computer, FinishCurrentLine = true };
+        var current = true;
+        audio.OnPlay = () =>
+        {
+            if (audio.Played != 1) return;
+            if (replaces) Volatile.Write(ref current, false);
+            dubber.Speak([new SpokenLine("Second.", "İkinci.")], () => true);
+        };
+        dubber.Speak([new SpokenLine("First.", "İlk.")], () => Volatile.Read(ref current));
+        await WaitUntil(() => audio.Played == 2);
+        Assert.Equal(replaces ? 1 : 0, audio.Stopped);
+    }
+
     [Fact]
     public async Task DialogueThatEndsDuringSynthesisNeverStartsPlaying()
     {

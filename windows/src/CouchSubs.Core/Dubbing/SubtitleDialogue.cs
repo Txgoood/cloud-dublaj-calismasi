@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Text;
 
 namespace CouchSubs.Core.Dubbing;
 
@@ -40,14 +42,22 @@ public static partial class SubtitleDialogue
             var tr = trLines[i];
             string? speaker = null;
             var sourceNamed = NamePrefix().Match(source);
-            if (sourceNamed.Success && (LooksLikeSpeaker(sourceNamed.Groups["name"].Value) ||
+            if (sourceNamed.Success && IsLanguageLabel(sourceNamed.Groups["name"].Value))
+            {
+                source = sourceNamed.Groups["text"].Value;
+                var languagePrefix = NamePrefix().Match(tr);
+                if (languagePrefix.Success && IsLanguageLabel(languagePrefix.Groups["name"].Value))
+                    tr = languagePrefix.Groups["text"].Value;
+            }
+            else if (sourceNamed.Success && (LooksLikeSpeaker(sourceNamed.Groups["name"].Value) ||
                 knownSpeaker?.Invoke(sourceNamed.Groups["name"].Value) == true))
             {
-                speaker = sourceNamed.Groups["name"].Value.Trim();
+                var originalName = sourceNamed.Groups["name"].Value.Trim();
+                speaker = NormalizeGenericLabel(originalName);
                 source = sourceNamed.Groups["text"].Value;
                 var translationNamed = NamePrefix().Match(tr);
                 if (translationNamed.Success && 
-                    string.Equals(translationNamed.Groups["name"].Value.Trim(), speaker, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(NormalizeGenericLabel(translationNamed.Groups["name"].Value.Trim()), speaker, StringComparison.OrdinalIgnoreCase))
                     tr = translationNamed.Groups["text"].Value;
             }
             var sourceDash = DialogueDash().Match(source);
@@ -69,13 +79,34 @@ public static partial class SubtitleDialogue
         return match.Success ? GtaCharacterCatalog.MatchSpeaker(match.Groups["name"].Value) : null;
     }
 
+    private static bool IsLanguageLabel(string label)
+    {
+        var text = label.Trim();
+        if (text.StartsWith("in ", StringComparison.OrdinalIgnoreCase) || text.StartsWith("speaking ", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return text.ToUpperInvariant() is "ITALIANO" or "İTALYANCA" or "İNGİLİZCE" or "İSPANYOLCA" or "FRANSIZCA" ||
+            SupportedLanguageNames.Contains(text);
+    }
+
+    private static readonly HashSet<string> SupportedLanguageNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Italian", "English", "Spanish", "French", "German", "Russian", "Portuguese", "Chinese", "Japanese", "Korean", "Arabic"
+    };
+
+    private static string NormalizeGenericLabel(string label)
+    {
+        var folded = string.Concat(label.Normalize(NormalizationForm.FormD).Where(c =>
+            CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+        return folded.Equals("local", StringComparison.OrdinalIgnoreCase) ? "Local" : label;
+    }
+
     private static bool LooksLikeSpeaker(string name)
     {
         name = name.Trim();
         var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (name.Length > 28 || words.Length > 3 || words.Length == 0) return false;
         // Bilinen karakter isimlerini normal yazımla da tanı.
-        if (NameGender.Guess(name) is not null || VoiceCast.GenericSpeakerGroup(name) is not null) return true;
+        if (NormalizeGenericLabel(name) == "Local" || NameGender.Guess(name) is not null || VoiceCast.GenericSpeakerGroup(name) is not null) return true;
         // Oyunların etiket biçimi: tamamı büyük harf (örn. "UNKNOWN SOLDIER:").
         return name.Length > 1 && name.Any(char.IsLetter) &&
                name.Where(char.IsLetter).All(char.IsUpper);

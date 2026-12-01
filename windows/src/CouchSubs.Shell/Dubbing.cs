@@ -592,17 +592,38 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         else
         {
             audio.Play(wav);
-            await WaitWhileCurrentAsync(milliseconds + 60, number);
+            await WaitWhileCurrentAsync(milliseconds + 60, number, FinishCurrentLine && !ready.Preview ? ready : null);
         }
     }
 
     /// <summary>Eski konuşma nesli iptal edilince tüm ses süresini beklemeden döner.</summary>
-    private async Task WaitWhileCurrentAsync(int milliseconds, int number)
+    private async Task WaitWhileCurrentAsync(int milliseconds, int number, ReadySpeech? playing = null)
     {
         var timer = Stopwatch.StartNew();
         while (number == Generation && timer.ElapsedMilliseconds < milliseconds)
         {
-            var remaining = milliseconds - timer.ElapsedMilliseconds;
+            var elapsed = timer.ElapsedMilliseconds;
+            var remaining = milliseconds - elapsed;
+            if (playing?.CanStart is { } current && elapsed >= 700 && remaining > 450)
+            {
+                Task<ReadySpeech?>? replacement;
+                lock (gate) replacement = preparedDuringPlayback;
+                if (replacement is { IsCompletedSuccessfully: true } && replacement.Result is { } next &&
+                    Environment.TickCount64 - next.SubmittedMs >= 350 && next.CanStart?.Invoke() != false && !current())
+                {
+                    lock (gate)
+                    {
+                        if (number != generation) return;
+                        if (ReferenceEquals(replacement, preparedDuringPlayback))
+                        {
+                            audio.Stop();
+                            LiveDiagnostics.Record("dubbing.superseded_tail", elapsed,
+                                line: playing.Line.DiagnosticId ?? LiveDiagnostics.LineKey(playing.Line.Turkish));
+                            return;
+                        }
+                    }
+                }
+            }
             await Task.Delay((int)Math.Min(50, Math.Max(1, remaining))).ConfigureAwait(false);
         }
     }

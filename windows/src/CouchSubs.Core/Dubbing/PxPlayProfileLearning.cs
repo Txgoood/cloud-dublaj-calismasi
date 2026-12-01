@@ -14,8 +14,14 @@ public sealed class PxPlayProfileLearning(GtaReferenceSpeakerBank baseline, GtaR
         used.Clear();
     }
 
-    public bool Observe(string name, int utterance, float[] vector, float[] firstHalf, float[] secondHalf)
+    public bool Observe(string name, int utterance, float[] vector, float[] firstHalf, float[] secondHalf) =>
+        Observe(name, utterance, vector, firstHalf, secondHalf, out _, out _);
+
+    public bool Observe(string name, int utterance, float[] vector, float[] firstHalf, float[] secondHalf,
+        out string status, out int acceptedSamples)
     {
+        acceptedSamples = 0;
+        status = "mixed_or_inconsistent";
         if (GtaCharacterCatalog.MatchSpeaker(name) != name ||
             GtaReferenceSpeakerBank.Normalize(vector) is not { } normalized ||
             GtaReferenceSpeakerBank.Normalize(firstHalf) is not { } first ||
@@ -24,6 +30,7 @@ public sealed class PxPlayProfileLearning(GtaReferenceSpeakerBank baseline, GtaR
             GtaReferenceSpeakerBank.Similarity(first, normalized) < Agreement ||
             GtaReferenceSpeakerBank.Similarity(second, normalized) < Agreement)
             return false;
+        status = "conflicting_profile";
         if (baseline.Conflicts(name, normalized, 0.82f) || learned.Conflicts(name, normalized, 0.82f))
             return false;
 
@@ -32,14 +39,18 @@ public sealed class PxPlayProfileLearning(GtaReferenceSpeakerBank baseline, GtaR
             baseline.Match(normalized, supplemental: learned)?.Name != name))
             return false;
 
+        status = "duplicate_utterance";
         if (used.Count >= 16384 || !used.Add((name, utterance))) return false;
         if (!pending.TryGetValue(name, out var batch)) pending[name] = batch = [];
         if (batch.Any(sample => GtaReferenceSpeakerBank.Similarity(sample, normalized) < Agreement))
             batch.Clear();
         batch.Add(normalized);
+        acceptedSamples = batch.Count;
+        status = "pending";
         if (batch.Count < RequiredUtterances) return false;
         var added = learned.AddReferences(name, batch, batch.Count, Agreement);
         pending.Remove(name);
+        status = added ? "promoted" : "profile_guard";
         return added;
     }
 }

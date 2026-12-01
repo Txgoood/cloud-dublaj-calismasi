@@ -54,7 +54,23 @@ public sealed class PxPlayProfileLearningTests
         var voice = Voice(0);
         Assert.True(baseline.Add("Jason", voice, 1, 1));
         Assert.True(supplemental.Add("Lucia", Voice(0, 0.15f), 1, 1));
-        Assert.Null(baseline.Match(voice, supplemental: supplemental));
+        string? outcome = null;
+        Assert.Null(baseline.Match(voice, supplemental: supplemental, observe: (status, _, _) => outcome = status));
+        Assert.Equal("close_candidate", outcome);
+        Assert.Null(baseline.Match(Voice(10), observe: (status, _, _) => outcome = status));
+        Assert.Equal("low_score", outcome);
+        Assert.Null(new GtaReferenceSpeakerBank().Match(voice, observe: (status, _, _) => outcome = status));
+        Assert.Equal("no_profile", outcome);
+    }
+
+    [Fact]
+    public void ShortEnrollmentRequiresContiguousNamedSpeechAndNeverIncludesOldSamples()
+    {
+        Assert.False(PxPlayEnrollmentWindow.CanEnroll(19199, complete: false, "JASON"));
+        Assert.False(PxPlayEnrollmentWindow.CanEnroll(32000, complete: true, null));
+        Assert.True(PxPlayEnrollmentWindow.CanEnroll(19200, complete: false, "JASON"));
+        float[] previousBuffer = [1, 2, 3, 99];
+        Assert.Equal([1f, 2f, 3f, 1f, 2f, 3f, 1f], PxPlayEnrollmentWindow.Repeat(previousBuffer.AsSpan(0, 3), 7));
     }
 
     private static float[] Voice(int index, float variation = 0)

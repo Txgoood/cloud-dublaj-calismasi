@@ -32,6 +32,8 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
     private bool external;
     private (string? Name, int Utterance, long At) subtitle;
     private long sequence;
+    private long lastCaptureReport;
+    private int capturedPackets, voicedPackets, labelledPackets;
     public bool BuiltInAvailable => ExplicitlyEnabled;
 
     public void ConfigureExternalSource(bool enabled)
@@ -40,6 +42,8 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         {
             external = enabled;
             subtitle = default;
+            lastCaptureReport = Environment.TickCount64;
+            capturedPackets = voicedPackets = labelledPackets = 0;
         }
     }
 
@@ -142,6 +146,19 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         lock (gate)
         {
             var label = external && Environment.TickCount64 - subtitle.At <= 650 ? subtitle.Name : null;
+            if (external)
+            {
+                capturedPackets++;
+                if (speechConfirmed) voicedPackets++;
+                if (label is not null) labelledPackets++;
+                var now = Environment.TickCount64;
+                if (now - lastCaptureReport >= 5000)
+                {
+                    CouchSubs.Core.LiveDiagnostics.Record("speaker.pxplay_capture", source: $"packets={capturedPackets};voiced={voicedPackets};labelled={labelledPackets}");
+                    lastCaptureReport = now;
+                    capturedPackets = voicedPackets = labelledPackets = 0;
+                }
+            }
             queue?.Writer.TryWrite(new Packet(bytes, channels, rate, speechConfirmed, game, Scope: scope,
                 Label: label, Utterance: subtitle.Utterance, Sequence: ++sequence));
         }
@@ -271,6 +288,20 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                     }
                     using var document = JsonDocument.Parse(response);
                     var reply = document.RootElement;
+                    if (reply.TryGetProperty("matchStatus", out var reason) && reason.ValueKind == JsonValueKind.String)
+                    {
+                        float? ReadScore(string key) => reply.TryGetProperty(key, out var field) &&
+                            field.ValueKind == JsonValueKind.Number && field.TryGetSingle(out var value) ? value : null;
+                        CouchSubs.Core.LiveDiagnostics.Record("speaker.match", source: reason.GetString(), score: ReadScore("best"),
+                            runnerUp: ReadScore("runnerUp"));
+                    }
+                    if (reply.TryGetProperty("enrollmentStatus", out var enrollment) && enrollment.ValueKind == JsonValueKind.String)
+                    {
+                        var pendingSamples = reply.TryGetProperty("pendingSamples", out var pending) &&
+                            pending.ValueKind == JsonValueKind.Number && pending.TryGetInt32(out var number) ? (long?)number : null;
+                        CouchSubs.Core.LiveDiagnostics.Record("speaker.enrollment", source: enrollment.GetString(), samples: pendingSamples,
+                            character: reply.GetProperty("learnedCharacter").GetString());
+                    }
                     var referenceSamples = reply.TryGetProperty("referenceSamples", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var total)
                         ? (long?)total : null;
                     var backend = reply.TryGetProperty("backend", out var provider) && provider.ValueKind == JsonValueKind.String && provider.GetString() == "DirectML" ? "DirectML" : "CPU";

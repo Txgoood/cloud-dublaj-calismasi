@@ -1259,6 +1259,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         {
             try
             {
+                LiveDiagnostics.Record("speaker.pxplay_waiting");
                 await capture.CaptureAsync((pcm, channels, rate) =>
                 {
                     if (token.IsCancellationRequested || !IsCurrentSession(generation) || !settings.Dubbing.Enabled ||
