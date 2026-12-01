@@ -392,7 +392,7 @@ public static class ScreenTranslation
                     box.Top > upper.Top + (upper.Bottom - upper.Top) * .65 &&
                     Math.Abs(box.Left - upper.Left) < (upper.Bottom - upper.Top) * .9 &&
                     Belongs(box, upper) &&
-                    (SharesBubbleBackground(frame, upper, box) ||
+                    (SharesBubbleBackground(frame, upper, box) ??
                      !SubtitleStabilizer.EndsSentence(previous.Text) &&
                      (WordCount(previous.Text) >= 4 && char.IsLower(line.Text[0]) ||
                       box.Top - upper.Bottom < (upper.Bottom - upper.Top) * .42 &&
@@ -412,15 +412,15 @@ public static class ScreenTranslation
         });
     }
 
-    private static bool SharesBubbleBackground(Frame frame, TextBox upper, TextBox lower)
+    private static bool? SharesBubbleBackground(Frame frame, TextBox upper, TextBox lower)
     {
         var h = upper.Bottom - upper.Top;
-        if (frame.Height * h < 6 || lower.Top < upper.Bottom || lower.Top - upper.Bottom > h * .60) return false;
+        if (frame.Height * h < 6 || lower.Top < upper.Bottom || lower.Top - upper.Bottom > h * .60) return null;
         var inset = h * frame.Height / frame.Width;
         var left = Math.Min(upper.Left, lower.Left);
         var inside = left - inset * .27;
         var edge = left - inset * 1.25;
-        if (edge < 0) return false;
+        if (edge < 0) return null;
         int At(double x, double y) => Math.Clamp((int)(y * frame.Height), 0, frame.Height - 1) * frame.Stride +
             Math.Clamp((int)(x * frame.Width), 0, frame.Width - 1) * 4;
         int Difference(int a, int b) => Math.Abs(frame.Pixels[a] - frame.Pixels[b]) +
@@ -429,9 +429,9 @@ public static class ScreenTranslation
         var bottom = (lower.Top + lower.Bottom) * .5;
         var middle = (upper.Bottom + lower.Top) * .5;
         var color = At(inside, top);
-        return Difference(color, At(inside, bottom)) <= 30 &&
-            Difference(color, At(inside, middle)) <= 30 &&
-            Difference(color, At(edge, top)) >= 100 && Difference(color, At(edge, bottom)) >= 100;
+        var lowerColor = At(inside, bottom);
+        if (Difference(color, At(edge, top)) < 100 || Difference(lowerColor, At(edge, bottom)) < 100) return null;
+        return Difference(color, lowerColor) <= 30 && Difference(color, At(inside, middle)) <= 30;
     }
 
     internal static IEnumerable<TextLine> OverlayLines(Reading reading, bool englishToTurkish = false)

@@ -12,7 +12,8 @@ public sealed class AdaptiveScreenText
         if (SubtitleStabilizer.EndsSentence(text)) return true;
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length >= 2 && english && IncompleteEnglishTail(words[^1])) return false;
-        if (words.Length < 3) return true;
+        // Compact mid-screen panel labels also keep the immediate path.
+        if (words.Length < 3 || words.Length == 3 && box.Top >= .20 && box.Bottom <= .75) return true;
         // Short title-case options form menus. Sentence-case text is more likely
         // to be a prompt or a message revealed progressively.
         if (words.Length <= 5 && words.Skip(1).All(word => !char.IsLower(word[0]))) return true;
