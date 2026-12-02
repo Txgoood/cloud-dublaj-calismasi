@@ -310,11 +310,10 @@ public static class ScreenTranslation
 
         bool ExcludeOverlayLine(TextLine line)
         {
-            if (exclude is null || line.IsControllerHint ||
+            if (exclude is null || line.IsControllerHint || DialogueTextFilter.IsInterface(line.Text) ||
                 !AmbientTextTranslation.IsDialogueRegion(line.Box!.Value, exclude)) return false;
             if (currentSubtitle is not null)
-                return IsActiveSubtitle(line, currentSubtitle()) ||
-                    !DialogueTextFilter.IsInterface(line.Text) && LooksLikeUnconfirmedDialogue(line);
+                return IsActiveSubtitle(line, currentSubtitle()) || LooksLikeUnconfirmedDialogue(line);
             return subtitle is null || IsSubtitleLine(line.Text, subtitle);
         }
 

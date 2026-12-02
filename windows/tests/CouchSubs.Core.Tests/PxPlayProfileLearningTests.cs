@@ -73,6 +73,23 @@ public sealed class PxPlayProfileLearningTests
         Assert.Equal([1f, 2f, 3f, 1f, 2f, 3f, 1f], PxPlayEnrollmentWindow.Repeat(previousBuffer.AsSpan(0, 3), 7));
     }
 
+    [Fact]
+    public void ThreeIndependentUtterancesCreateProfileAndThreeMoreIncreaseItsCount()
+    {
+        var baseline = new GtaReferenceSpeakerBank();
+        var learned = new GtaReferenceSpeakerBank();
+        var learning = new PxPlayProfileLearning(baseline, learned);
+        var voice = Voice(0);
+        for (var id = 1; id <= 6; id++)
+        {
+            var vector = Voice(0, (float)id * .025f);
+            Assert.Equal(id % 3 == 0, learning.Observe("JASON", id, vector, voice, voice));
+            Assert.False(learning.Observe("JASON", id, vector, voice, voice));
+            if (id % 3 == 0) Assert.Equal(id, learned.Get("JASON")?.Count);
+        }
+        Assert.Equal("JASON", baseline.Match(voice, supplemental: learned)?.Name);
+    }
+
     private static float[] Voice(int index, float variation = 0)
     {
         var vector = new float[16];

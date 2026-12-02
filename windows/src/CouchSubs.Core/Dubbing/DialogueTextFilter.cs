@@ -23,9 +23,15 @@ internal static partial class DialogueTextFilter
     [GeneratedRegex(@"^(?:enter (?:the )?(?:store|shop)|(?:talk|speak) to (?:the )?(?:clerk|shopkeeper)|(?:collect|find|get|pick up) brian s rent|(?:collect|get|pick up) (?:the )?acid|stash (?:the )?acid (?:in|at) brian s (?:lockup|locked room)|select brian s lockup|(?:use (?:the )?)?phone to (?:view|see|show) nearby locations|(?:go|drive|head) to (?:the )?(?:liquor store|radar station)|(?:clothing|outfit|dress) style(?: \d+)?)$")]
     private static partial Regex GameplayObjective();
 
+    [GeneratedRegex(@"^(?:(?:get|climb|step|hop|jump) (?:in|into|on|onto|out of|off)|(?:go|drive|walk|run|head|fly|swim|ride) (?:to|toward|towards|through|back to)|(?:enter|board|exit|leave|follow|reach|visit|inspect|open|close|equip|select|collect|deliver|pick up|check|search|meet|take|use)) (?:the|a|an|your|this|that) [\p{L}\p{M}\d][\p{L}\p{M}\d ]{1,56}$")]
+    private static partial Regex HudObjective();
+
+    [GeneratedRegex(@"^(?:mission objectives?|current objectives?|objective updated|new objective|inventory|map|pause menu|settings|phone|messages|contacts|notifications|controls)(?:\s*[:–—].*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex InterfaceHeading();
+
     public static bool IsInterface(string raw)
     {
-        if (ButtonPrompts.IsPrompt(raw) || InputCommand().IsMatch(raw)) return true;
+        if (ButtonPrompts.IsPrompt(raw) || InputCommand().IsMatch(raw) || InterfaceHeading().IsMatch(raw.Trim())) return true;
         var text = TextMatch.Normalize(raw);
         if (text.StartsWith("objective ") || text.StartsWith("mission objective ") ||
             ReturnObjective().IsMatch(raw.Trim()) || CollectObjective().IsMatch(raw.Trim()) ||
@@ -33,7 +39,7 @@ internal static partial class DialogueTextFilter
         // Prose dialogue can start with an imperative or carry a speaker label.
         if (SubtitleStabilizer.EndsSentence(raw) || SpeakerPrefix().IsMatch(raw)) return false;
         // The icon can disappear or become letters. Recognize the action text as well.
-        return InterfaceCommand().IsMatch(text);
+        return InterfaceCommand().IsMatch(text) || HudObjective().IsMatch(text);
     }
 
     public static bool IsPositionedInterface(TextLine line, TextBox area)

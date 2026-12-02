@@ -497,6 +497,14 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             scope = castScope;
             voice = preview ?? cast.VoiceFor(line, out assigned);
         }
+        if (canStart?.Invoke() == false)
+        {
+            lock (gate)
+                if (ReferenceEquals(activeLineCancellation, operationCancellation)) activeLineCancellation = null;
+            operationCancellation.Dispose();
+            Interlocked.Increment(ref lateLines);
+            return Task.FromResult<ReadySpeech?>(null);
+        }
         if (assigned && line.Speaker is { } speaker) post(() =>
         {
             lock (gate)

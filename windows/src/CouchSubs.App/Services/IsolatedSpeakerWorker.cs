@@ -170,7 +170,7 @@ internal static class IsolatedSpeakerWorker
                 float? best = null, runnerUp = null;
                 int? pendingSamples = null;
                 var ended = !packet.Speech || external && count > 0 &&
-                    (packet.Label != windowLabel || packet.Label is not null && packet.Utterance != windowUtterance);
+                    !string.Equals(packet.Label, windowLabel, StringComparison.Ordinal);
                 if (ended)
                 {
                     if (external && PxPlayEnrollmentWindow.CanEnroll(count, complete: false, windowLabel)) Evaluate(complete: false);
@@ -199,8 +199,6 @@ internal static class IsolatedSpeakerWorker
                         windowLabel = packet.Label;
                         windowUtterance = packet.Utterance;
                     }
-                    else if (windowLabel != packet.Label || windowUtterance != packet.Utterance)
-                        windowLabel = null;
                     samples[count++] = sum / taps;
                     if (count < samples.Length) continue;
                     Evaluate(complete: true);
@@ -241,6 +239,8 @@ internal static class IsolatedSpeakerWorker
                                 else enrollmentStatus = "profile_write_failed";
                             }
                         }
+                        if (external && windowLabel is not null && result?.Name != windowLabel)
+                            result = null;
                         if (!external) result ??= registry.Resolve(new SpeakerEvidence(null, vector, 0.95f, true, true));
                         identity = result is { Name: { } named, FromReferenceBank: true } ? result with
                         {

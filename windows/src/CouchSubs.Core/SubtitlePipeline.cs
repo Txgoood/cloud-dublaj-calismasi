@@ -24,6 +24,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private int lastShown;
     private int lastSpeechRequested;
     private string previousSpeechReading = "";
+    private readonly SpeakerCueContinuity speakerCue = new();
     private string lastDispatchedSpeech = "";
     private long lastDispatchedSpeechSeen;
     /// <summary>Şu an oyun ekranında duran satırın numarası (bölge boşalınca null).</summary>
@@ -127,7 +128,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         {
             if (readSession != session) return;
             dialogue = stabilizer.RemoveOldLeadIn(dialogue);
-            var reading = dialogue.Lines.Count > 0 || !ShowInterfaceFallback ? dialogue : cleaned.SubtitleBlock(area);
+            // A HUD-only frame must not replace an in-flight dialogue translation or cancel dubbing.
+            var now = Environment.TickCount64;
+            var recentSpeech = lastDispatchedSpeech.Length > 0 &&
+                now - lastDispatchedSpeechSeen <= ReadingTime(lastDispatchedSpeech);
+            var visualFallback = ShowInterfaceFallback && !IsTranslating;
+            var reading = dialogue.Lines.Count > 0 || !visualFallback ? dialogue : cleaned.SubtitleBlock(area);
             var detected = dialogue.Box?.PlacedIn(area);
             Volatile.Write(ref currentSubtitle, detected is { } position
                 ? new TextLine(dialogue.Text, position)
@@ -137,12 +143,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             var speechEligible = DialogueTextFilter.CanSpeak(dialogue.Text, detected, seenAgain);
             LogSource(speechEligible ? dialogue.Text : "", capturedAt);
             previousSpeechReading = observed;
-            var now = Environment.TickCount64;
             if (SpeakerObservation is { } observe)
-                observe(speechEligible && seenAgain ? SubtitleDialogue.SingleCatalogSpeaker(dialogue.Text) : null,
-                    StringComparer.Ordinal.GetHashCode(observed), capturedAt);
-            var recentSpeech = lastDispatchedSpeech.Length > 0 &&
-                now - lastDispatchedSpeechSeen <= ReadingTime(lastDispatchedSpeech);
+            {
+                var cue = speakerCue.Observe(dialogue.Text, capturedAt);
+                observe(cue.Name, cue.Id, capturedAt);
+            }
             var alreadyDispatched = speechEligible && recentSpeech &&
                 DialogueOcr.IsSameTurn(lastDispatchedSpeech, dialogue.Text);
             if (alreadyDispatched) lastDispatchedSpeechSeen = now;
@@ -323,6 +328,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             lineOnScreen = null;
             sourceMissingSince = null;
             previousSpeechReading = "";
+            speakerCue.Reset();
             lastDispatchedSpeech = "";
             lastDispatchedSpeechSeen = 0;
             lastReading = Reading.Empty;

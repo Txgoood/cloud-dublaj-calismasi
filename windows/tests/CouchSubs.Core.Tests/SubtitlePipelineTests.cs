@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using CouchSubs.Core;
+using CouchSubs.Core.Dubbing;
 
 namespace CouchSubs.Core.Tests;
 
@@ -319,6 +320,41 @@ public class SubtitlePipelineTests
 
         Assert.True(Assert.Single(readiness)());
         Assert.Equal("Purchase a longarm", pipeline.LastPair?.Source);
+    }
+
+    [Fact]
+    public async Task CenteredHudPromptStaysVisualWhileTheNamedDialogueRemainsSpeakable()
+    {
+        var dialogue = new TextLine("Lucia: Get in the car.", new TextBox(.36, .72, .64, .79));
+        var command = new TextLine("Get in the plane", new TextBox(.38, .85, .62, .90));
+        var reading = new Reading([dialogue, command]);
+        var pipeline = new SubtitlePipeline(new LinesReader(reading), new DistinctTranslator(), new FakeSender())
+            { ShowInterfaceFallback = false };
+        var spoken = new List<SpokenLine>();
+        pipeline.SpeechReady += (lines, _) => spoken.AddRange(lines);
+        await Run(pipeline, 4);
+        Assert.Equal(dialogue.Text, pipeline.LastPair?.Source);
+        Assert.Contains(spoken, line => line.Speaker == "Lucia");
+        Assert.DoesNotContain(spoken, line => line.English.Contains("plane", StringComparison.OrdinalIgnoreCase));
+
+        var overlay = await ScreenTranslation.TranslateOverlayAsync(Frame.Blank(128, 72), new LinesReader(reading),
+            new DistinctTranslator(), exclude: new CropRegion(Top: .70, Bottom: 1, Left: 0, Right: 1), currentSubtitle: () => dialogue);
+        Assert.Equal(command.Text, Assert.Single(overlay).Source);
+    }
+
+    [Fact]
+    public async Task LearningCueSurvivesOcrVariationButClearsOnConflictingSpeaker()
+    {
+        var pipeline = new SubtitlePipeline(new FakeReader(
+            "Lucia: It should be around the corner.", "Lucia: It should be around the corner.",
+            "Lucia: It should be around the comer.", "Jason: I'll check."), new DistinctTranslator(), new FakeSender());
+        var observed = new List<(string? Name, int Id)>();
+        pipeline.SpeakerObservation = (name, id, _) => observed.Add((name, id));
+        await Run(pipeline, 4);
+        Assert.Null(observed[0].Name);
+        Assert.Equal("LUCIA", observed[1].Name);
+        Assert.Equal(observed[1], observed[2]);
+        Assert.Null(observed[3].Name);
     }
 
     private sealed class DistinctTranslator : ITextTranslator

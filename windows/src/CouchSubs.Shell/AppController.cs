@@ -1463,14 +1463,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 Changed(nameof(DeepLNotice));
             }
         });
-        built.TranslationStarting += () => post(() =>
-        {
-            if (ReferenceEquals(pipeline, built) && built.IsTranslating && worldScanWork is { IsCancellationRequested: false } scan)
-            {
-                scan.Cancel();
-                if (!IsPcMode) nextWorldScan = default;
-            }
-        });
         built.SpeechReady += (lines, canStart) => post(() =>
         {
             if (ReferenceEquals(pipeline, built) && !subtitlesPaused) Speak(lines, canStart);
@@ -1643,7 +1635,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (!settings.AutoWorldText || worldReader is null || worldTranslator is null) return;
         if (screenWork is not null || DateTime.UtcNow < screenShownUntil) return;
-        if (pipeline?.IsTranslating == true) return;
         var adaptive = IsPcMode && settings.PcPerformanceProfile;
         var scanTick = Environment.TickCount64;
         if (adaptive ? !pcScanPolicy.ShouldScan(scanTick, changedWorldRegions.Count > 0, worldOverlay?.Detailed == true)

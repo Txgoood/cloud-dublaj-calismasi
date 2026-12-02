@@ -4,10 +4,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.3.36</Version>
-    <AssemblyVersion>0.3.36.186</AssemblyVersion>
-    <FileVersion>0.3.36.186</FileVersion>
-    <InformationalVersion>0.3.36-speaker-learning-dubbing-latency.186</InformationalVersion>
+    <Version>0.3.37</Version>
+    <AssemblyVersion>0.3.37.187</AssemblyVersion>
+    <FileVersion>0.3.37.187</FileVersion>
+    <InformationalVersion>0.3.37-hud-dialogue-continuous-learning.187</InformationalVersion>
     <Company>Enmera</Company>
     <Product>CouchSubs</Product>
     <Copyright>AGPL-3.0. Uses chiaki-ng (AGPL-3.0).</Copyright>
