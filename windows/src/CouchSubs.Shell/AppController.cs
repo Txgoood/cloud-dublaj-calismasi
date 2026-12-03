@@ -1265,8 +1265,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     if (token.IsCancellationRequested || !IsCurrentSession(generation) || !settings.Dubbing.Enabled ||
                         !settings.Dubbing.AutoSpeakerTracking || settings.Dubbing.SpeechDetection == SpeechDetectionEngine.TextOnly)
                         return;
-                    speech.Push(pcm, channels, rate);
-                    detector.Push(pcm, channels, rate, speech.RecentSpeech);
+                    var receive = detector.CapturePacket(pcm, channels, rate);
+                    speech.Analyze(pcm, channels, rate, receive);
                 }, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }

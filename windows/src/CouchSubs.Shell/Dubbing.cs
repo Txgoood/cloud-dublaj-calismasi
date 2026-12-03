@@ -88,6 +88,8 @@ public interface IAudioOutput
 }
 
 /// <summary>İsteğe bağlı oyun+dublaj miks çıkışı; sıradan TV/PC modları bu arayüzü kullanmaz.</summary>
+public readonly record struct SpeechObservation(bool Voiced, float? Score, float? Rms);
+
 public interface INeuralSpeechDetector
 {
     AiPerformanceSnapshot Statistics => default;
@@ -95,6 +97,11 @@ public interface INeuralSpeechDetector
     bool RecentSpeech { get; }
     void Start();
     void Push(short[] pcm, int channels, int rate);
+    void Analyze(short[] pcm, int channels, int rate, Action<SpeechObservation> receive)
+    {
+        Push(pcm, channels, rate);
+        receive(new(RecentSpeech, null, null));
+    }
     void Stop();
 }
 
@@ -108,6 +115,8 @@ public interface IAutomaticSpeakerDetector
     SpeakerIdentityResult Latest { get; }
     void Start();
     void Push(short[] pcm, int channels, int rate, bool speechConfirmed);
+    Action<SpeechObservation> CapturePacket(short[] pcm, int channels, int rate) =>
+        observation => Push(pcm, channels, rate, observation.Voiced);
     void Stop();
     // Optional hooks; prior detectors and fake test services remain compatible.
     void ConfigureGame(string name) { }

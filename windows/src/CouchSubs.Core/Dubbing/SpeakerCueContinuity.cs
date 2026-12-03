@@ -17,7 +17,7 @@ internal sealed class SpeakerCueContinuity
         if (speaker is null)
         {
             if (confirmed && now - confirmedAt <= CueGraceMs &&
-                (string.IsNullOrWhiteSpace(text) || DialogueOcr.IsUnlabelledFragment(text, caption)))
+                (string.IsNullOrWhiteSpace(text) || DialogueOcr.IsUnlabelledFragment(text, caption) || IsDamagedNameOnSameTurn(text, caption)))
                 return (name, cueId);
             Reset();
             return default;
@@ -49,6 +49,21 @@ internal sealed class SpeakerCueContinuity
         confirmedAt = now;
         confirmed = true;
         return (name, cueId);
+    }
+
+    private static bool IsDamagedNameOnSameTurn(string text, string previous)
+    {
+        var colon = text.IndexOf(':');
+        var previousColon = previous.IndexOf(':');
+        if (colon is < 1 or > 28 || previousColon < 1 || text.Contains('\n')) return false;
+        static string Fold(string value) => string.Concat(value.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(char.IsLetterOrDigit)).ToUpperInvariant();
+        var currentName = Fold(text[..colon]);
+        var previousName = Fold(previous[..previousColon]);
+        var currentBody = TextMatch.Normalize(text[(colon + 1)..]);
+        var previousBody = TextMatch.Normalize(previous[(previousColon + 1)..]);
+        return currentName.Length >= 4 && currentName == previousName &&
+            (currentBody == previousBody || currentBody.Length >= 12 && TextMatch.IsSimilar(currentBody, previousBody, .88));
     }
 
     public void Reset()

@@ -33,6 +33,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
     private (string? Name, int Utterance, long At) subtitle;
     private long sequence;
     private long lastCaptureReport;
+    private long lastVadReport;
     private int capturedPackets, voicedPackets, labelledPackets;
     public bool BuiltInAvailable => ExplicitlyEnabled;
 
@@ -136,7 +137,24 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         }
     }
 
-    public void Push(short[] pcm, int channels, int rate, bool speechConfirmed)
+    public Action<SpeechObservation> CapturePacket(short[] pcm, int channels, int rate)
+    {
+        var capturedAt = Environment.TickCount64;
+        lock (gate)
+        {
+            var capturedScope = scope;
+            var capturedSequence = ++sequence;
+            var cue = capturedAt - subtitle.At <= 650 ? subtitle : default;
+            return observation => Enqueue(pcm, channels, rate, observation, capturedAt, capturedScope,
+                capturedSequence, cue.Name, cue.Utterance);
+        }
+    }
+
+    public void Push(short[] pcm, int channels, int rate, bool speechConfirmed) =>
+        Enqueue(pcm, channels, rate, new(speechConfirmed, null, null), Environment.TickCount64);
+
+    private void Enqueue(short[] pcm, int channels, int rate, SpeechObservation observation, long capturedAt,
+        long? expectedScope = null, long? capturedSequence = null, string? label = null, int utterance = 0)
     {
         if (channels is < 1 or > 2 ||
             (rate != 16000 && rate != 48000) || pcm.Length is < 1 or > 48000)
@@ -145,13 +163,20 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
         Buffer.BlockCopy(pcm, 0, bytes, 0, bytes.Length);
         lock (gate)
         {
-            var label = external && Environment.TickCount64 - subtitle.At <= 650 ? subtitle.Name : null;
+            if (expectedScope.HasValue && expectedScope.Value != scope || queue is null) return;
+            var speechConfirmed = observation.Voiced;
             if (external)
             {
                 capturedPackets++;
                 if (speechConfirmed) voicedPackets++;
                 if (label is not null) labelledPackets++;
                 var now = Environment.TickCount64;
+                if (capturedAt - lastVadReport >= 200 && (label is not null || observation.Voiced))
+                {
+                    CouchSubs.Core.LiveDiagnostics.Record("speaker.vad", source: observation.Voiced ? "voice" : "no_voice",
+                        score: observation.Score, rms: observation.Rms, tick: capturedAt, character: label, line: utterance);
+                    lastVadReport = capturedAt;
+                }
                 if (now - lastCaptureReport >= 5000)
                 {
                     CouchSubs.Core.LiveDiagnostics.Record("speaker.pxplay_capture", source: $"packets={capturedPackets};voiced={voicedPackets};labelled={labelledPackets}");
@@ -160,7 +185,7 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                 }
             }
             queue?.Writer.TryWrite(new Packet(bytes, channels, rate, speechConfirmed, game, Scope: scope,
-                Label: label, Utterance: subtitle.Utterance, Sequence: ++sequence));
+                Label: label, Utterance: utterance, Sequence: capturedSequence ?? ++sequence));
         }
     }
 
@@ -236,8 +261,19 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
             {
                 startup.CancelAfter(SpeakerWorkerProtocol.StartupTimeout);
                 var hello = await child.StandardOutput.ReadLineAsync(startup.Token).ConfigureAwait(false);
-                if (hello is null || !SpeakerWorkerProtocol.TryReadStatus(Encoding.UTF8.GetBytes(hello), out var health) ||
+                if (hello is null || !SpeakerWorkerProtocol.TryReadStatus(Encoding.UTF8.GetBytes(hello), out var health, startupInventory: true) ||
                     !health.Ready) { breaker.ReportFailure(); return; }
+                if (external)
+                {
+                    using var details = JsonDocument.Parse(hello);
+                    if (details.RootElement.TryGetProperty("profiles", out var profiles))
+                    {
+                        CouchSubs.Core.LiveDiagnostics.Record("speaker.profile_inventory", samples: profiles.GetArrayLength());
+                        foreach (var entry in profiles.EnumerateArray())
+                            CouchSubs.Core.LiveDiagnostics.Record("speaker.profile_count", character: entry.GetProperty("name").GetString(),
+                                samples: entry.GetProperty("count").GetInt64());
+                    }
+                }
             }
             while (!token.IsCancellationRequested && breaker.CanSend &&
                    await reader.WaitToReadAsync(token).ConfigureAwait(false))
@@ -300,7 +336,9 @@ internal sealed class IsolatedSpeakerService : IAutomaticSpeakerDetector
                         var pendingSamples = reply.TryGetProperty("pendingSamples", out var pending) &&
                             pending.ValueKind == JsonValueKind.Number && pending.TryGetInt32(out var number) ? (long?)number : null;
                         CouchSubs.Core.LiveDiagnostics.Record("speaker.enrollment", source: enrollment.GetString(), samples: pendingSamples,
-                            character: reply.GetProperty("learnedCharacter").GetString());
+                            character: reply.GetProperty("learnedCharacter").GetString(),
+                            milliseconds: reply.GetProperty("windowMs").GetDouble(),
+                            boundary: reply.GetProperty("windowEnd").GetString());
                     }
                     var referenceSamples = reply.TryGetProperty("referenceSamples", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var total)
                         ? (long?)total : null;

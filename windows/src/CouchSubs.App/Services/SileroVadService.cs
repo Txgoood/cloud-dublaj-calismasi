@@ -27,7 +27,7 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
     private long lastEvaluationTicks;
     private int generation;
 
-    private readonly record struct AudioPacket(short[] Pcm, int Channels, int Rate);
+    private readonly record struct AudioPacket(short[] Pcm, int Channels, int Rate, Action<SpeechObservation>? Receive);
 
     public bool Ready => Interlocked.Read(ref lastEvaluationTicks) > 0;
     public bool RecentSpeech => Ready &&
@@ -56,14 +56,19 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
         }
     }
 
-    public void Push(short[] pcm, int channels, int rate)
+    public void Push(short[] pcm, int channels, int rate) => Enqueue(pcm, channels, rate, null);
+
+    public void Analyze(short[] pcm, int channels, int rate, Action<SpeechObservation> receive) =>
+        Enqueue(pcm, channels, rate, receive);
+
+    private void Enqueue(short[] pcm, int channels, int rate, Action<SpeechObservation>? receive)
     {
         // Supported Remote Play variants: 16 kHz or 48 kHz.
         // Data already has its own fresh allocation from StreamSession.OnAudioPcm.
         if (channels is < 1 or > 2 || (rate != 16000 && rate != 48000) ||
             pcm.Length == 0 || pcm.Length > 96000) return;
         performance.RecordPacket();
-        incoming?.Writer.TryWrite(new AudioPacket(pcm, channels, rate));
+        incoming?.Writer.TryWrite(new AudioPacket(pcm, channels, rate, receive));
     }
 
     public void Stop()
@@ -119,6 +124,9 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
                     }
                     rateBefore = packet.Rate;
                     var stride = packet.Rate / 16000;
+                    double energy = 0;
+                    float? peak = null;
+                    var voiced = false;
                     var frames = packet.Pcm.Length / packet.Channels;
                     for (int frame = 0; frame < frames; frame += stride)
                     {
@@ -135,6 +143,7 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
                             gathered++;
                         }
                         float mono = sum / gathered;
+                        energy += (double)mono * mono;
                         chunk[filled++] = mono;
                         if (filled < 512) continue;
                         Array.Copy(context, 0, modelInput, 0, 64);
@@ -147,6 +156,7 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
                             ["input", "state", "sr"], [input, stateInput, srInput], ["output", "stateN"]);
                         performance.RecordInference(started);
                         float probability = outputs[0].GetTensorDataAsSpan<float>()[0];
+                        peak = Math.Max(peak ?? 0, probability);
                         outputs[1].GetTensorDataAsSpan<float>().CopyTo(state);
                         Array.Copy(modelInput, 512, context, 0, 64);
                         filled = 0;
@@ -158,10 +168,14 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
                         {
                             hits = Math.Min(6, hits + 1);
                             if (hits >= 3)
+                            {
+                                voiced = true;
                                 Interlocked.Exchange(ref lastSpeechTicks, now);
+                            }
                         }
                         else hits = Math.Max(0, hits - 1);
                     }
+                    packet.Receive?.Invoke(new(voiced, peak, (float)Math.Sqrt(energy / Math.Max(1, (frames + stride - 1) / stride))));
                 }
             }
         }
@@ -169,6 +183,7 @@ internal sealed class SileroVadService(string? overrideModelPath = null) : INeur
         catch (Exception)
         {
             performance.RecordError();
+            CouchSubs.Core.LiveDiagnostics.Record("speaker.vad_failure");
             // Missing/corrupt/unsupported model must NEVER interrupt gameplay or dubbing.
             Interlocked.Exchange(ref lastSpeechTicks, 0);
             Interlocked.Exchange(ref lastEvaluationTicks, 0);

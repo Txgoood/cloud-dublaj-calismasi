@@ -84,11 +84,17 @@ internal static class IsolatedSpeakerWorker
             string? activeGame = null;
             var samples = new float[32000];
             var count = 0;
+            var quietSamples = 0;
             string? windowLabel = null;
             var windowUtterance = 0;
             long lastSequence = 0, lastScope = 0;
             var attempted = new HashSet<(string Name, int Utterance)>();
-            Reply(new { protocol = 1, ready = true, modelLoaded = true });
+            var profiles = GtaCharacterCatalog.Embedded.Characters.Select(character => GtaCharacterCatalog.VoiceKey(character))
+                .Distinct(StringComparer.Ordinal).Select(name => new
+                {
+                    name, count = (references.Get(name)?.Count ?? 0) + (learned.Get(name)?.Count ?? 0)
+                }).Where(profile => profile.count > 0).ToArray();
+            Reply(new { protocol = 1, ready = true, modelLoaded = true, profiles });
             string? input;
             while ((input = Console.In.ReadLine()) is not null)
             {
@@ -97,19 +103,26 @@ internal static class IsolatedSpeakerWorker
                 try { packet = JsonSerializer.Deserialize<Packet>(input, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
                 catch (JsonException) { return 5; }
                 if (packet is null) return 6;
+                var droppedLabel = windowLabel;
+                var droppedSamples = count;
+                string? droppedReason = null;
                 var requestedGame = GameSpeakerMemory.NormalizeGame(packet.Game);
                 if (!string.Equals(activeGame, requestedGame, StringComparison.OrdinalIgnoreCase))
                 {
+                    droppedReason = "game_changed";
                     activeGame = requestedGame;
                     registry.Reset();
                     memory.Load(activeGame, registry);
                     count = 0;
                     references.ResetContinuity();
                     learning.Reset();
+                    quietSamples = 0;
                     attempted.Clear();
                 }
                 if (packet.Scope != lastScope || packet.Sequence != lastSequence + 1)
                 {
+                    droppedReason ??= packet.Scope != lastScope ? "scope_changed" : "packet_gap";
+                    quietSamples = 0;
                     count = 0;
                     references.ResetContinuity();
                 }
@@ -169,17 +182,31 @@ internal static class IsolatedSpeakerWorker
                 string? learnedCharacter = null, matchStatus = null, enrollmentStatus = null;
                 float? best = null, runnerUp = null;
                 int? pendingSamples = null;
-                var ended = !packet.Speech || external && count > 0 &&
-                    !string.Equals(packet.Label, windowLabel, StringComparison.Ordinal);
+                string? windowEnd = droppedReason;
+                double windowMs = droppedSamples / 16d;
+                if (external && droppedReason is not null && droppedSamples > 0 && droppedLabel is not null)
+                {
+                    enrollmentStatus = "discarded";
+                    learnedCharacter = droppedLabel;
+                }
+                var labelChanged = external && count > 0 && !string.Equals(packet.Label, windowLabel, StringComparison.Ordinal);
+                if (external && count > 0 && windowLabel is not null && !packet.Speech && !labelChanged)
+                    quietSamples += frames / stride;
+                var bridge = external && count > 0 && !packet.Speech && !labelChanged && windowLabel is not null && quietSamples <= 4000;
+                var ended = labelChanged || !packet.Speech && !bridge;
                 if (ended)
                 {
-                    if (external && PxPlayEnrollmentWindow.CanEnroll(count, complete: false, windowLabel)) Evaluate(complete: false);
+                    var boundary = labelChanged ? packet.Label is null ? "cue_lost" : "speaker_changed" : "vad_gap";
+                    if (external && PxPlayEnrollmentWindow.CanEnroll(count, complete: false, windowLabel)) Evaluate(complete: false, boundary);
                     else if (external && windowLabel is not null && count > 0)
                     {
                         enrollmentStatus = "short_window";
                         learnedCharacter = windowLabel;
+                        windowEnd = boundary;
+                        windowMs = count / 16d;
                     }
                     count = 0;
+                    quietSamples = 0;
                     references.ResetContinuity();
                 }
                 for (var frame = 0; packet.Speech && frame < frames; frame += stride)
@@ -201,18 +228,26 @@ internal static class IsolatedSpeakerWorker
                     }
                     samples[count++] = sum / taps;
                     if (count < samples.Length) continue;
-                    Evaluate(complete: true);
+                    Evaluate(complete: true, "window_full");
                     count = 0;
+                    quietSamples = 0;
                 }
                 Reply(new { protocol = 1, ready = true, modelLoaded = true, speaker = identity?.Name, confidence = identity?.Confidence,
                     reference = identity?.FromReferenceBank == true, backend = extractor.Backend, inferenceMs,
                     referenceSamples = identity?.ReferenceSamples, learnedSamples, learnedCharacter, matchStatus, best, runnerUp,
-                    enrollmentStatus, pendingSamples });
+                    enrollmentStatus, pendingSamples, windowMs, windowEnd });
 
-                void Evaluate(bool complete)
+                void Evaluate(bool complete, string boundary)
                 {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     var vector = extractor.Extract(complete ? samples : PxPlayEnrollmentWindow.Repeat(samples.AsSpan(0, count), samples.Length));
+                    if (external && windowLabel is { } evaluated)
+                    {
+                        learnedCharacter = evaluated;
+                        windowMs = count / 16d;
+                        windowEnd = boundary;
+                        enrollmentStatus = vector.Length == 0 ? "invalid_embedding" : "duplicate_or_unavailable";
+                    }
                     if (vector.Length > 0)
                     {
                         var before = registry.Count;

@@ -347,14 +347,15 @@ public class SubtitlePipelineTests
     {
         var pipeline = new SubtitlePipeline(new FakeReader(
             "Lucia: It should be around the corner.", "Lucia: It should be around the corner.",
-            "Lucia: It should be around the comer.", "Jason: I'll check."), new DistinctTranslator(), new FakeSender());
+            "Lucia: It should be around the comer.", "Lú.cia: It should be around the corner.", "Jason: I'll check."), new DistinctTranslator(), new FakeSender());
         var observed = new List<(string? Name, int Id)>();
         pipeline.SpeakerObservation = (name, id, _) => observed.Add((name, id));
-        await Run(pipeline, 4);
+        await Run(pipeline, 5);
         Assert.Null(observed[0].Name);
         Assert.Equal("LUCIA", observed[1].Name);
         Assert.Equal(observed[1], observed[2]);
-        Assert.Null(observed[3].Name);
+        Assert.Equal(observed[1], observed[3]);
+        Assert.Null(observed[4].Name);
     }
 
     private sealed class DistinctTranslator : ITextTranslator

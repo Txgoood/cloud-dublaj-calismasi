@@ -21,13 +21,16 @@ public sealed class PxPlayProfileLearning(GtaReferenceSpeakerBank baseline, GtaR
         out string status, out int acceptedSamples)
     {
         acceptedSamples = 0;
-        status = "mixed_or_inconsistent";
+        status = "invalid_label_or_embedding";
         if (GtaCharacterCatalog.MatchSpeaker(name) != name ||
             GtaReferenceSpeakerBank.Normalize(vector) is not { } normalized ||
             GtaReferenceSpeakerBank.Normalize(firstHalf) is not { } first ||
-            GtaReferenceSpeakerBank.Normalize(secondHalf) is not { } second ||
-            GtaReferenceSpeakerBank.Similarity(first, second) < Agreement ||
-            GtaReferenceSpeakerBank.Similarity(first, normalized) < Agreement ||
+            GtaReferenceSpeakerBank.Normalize(secondHalf) is not { } second)
+            return false;
+        status = "voice_halves_disagree";
+        if (GtaReferenceSpeakerBank.Similarity(first, second) < Agreement) return false;
+        status = "voice_half_disagrees_with_window";
+        if (GtaReferenceSpeakerBank.Similarity(first, normalized) < Agreement ||
             GtaReferenceSpeakerBank.Similarity(second, normalized) < Agreement)
             return false;
         status = "conflicting_profile";
@@ -42,11 +45,11 @@ public sealed class PxPlayProfileLearning(GtaReferenceSpeakerBank baseline, GtaR
         status = "duplicate_utterance";
         if (used.Count >= 16384 || !used.Add((name, utterance))) return false;
         if (!pending.TryGetValue(name, out var batch)) pending[name] = batch = [];
-        if (batch.Any(sample => GtaReferenceSpeakerBank.Similarity(sample, normalized) < Agreement))
-            batch.Clear();
+        var inconsistentBatch = batch.Any(sample => GtaReferenceSpeakerBank.Similarity(sample, normalized) < Agreement);
+        if (inconsistentBatch) batch.Clear();
         batch.Add(normalized);
         acceptedSamples = batch.Count;
-        status = "pending";
+        status = inconsistentBatch ? "pending_reset_voice_disagreement" : "pending";
         if (batch.Count < RequiredUtterances) return false;
         var added = learned.AddReferences(name, batch, batch.Count, Agreement);
         pending.Remove(name);

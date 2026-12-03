@@ -12,13 +12,14 @@ public static class SpeakerWorkerProtocol
 {
     public const int ProtocolVersion = 1;
     public const int MaxMessageBytes = 1024;
+    private const int MaxInventoryBytes = 32768;
     public static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan ResponseTimeout = TimeSpan.FromMilliseconds(750);
 
-    public static bool TryReadStatus(ReadOnlySpan<byte> utf8, out SpeakerWorkerStatus status)
+    public static bool TryReadStatus(ReadOnlySpan<byte> utf8, out SpeakerWorkerStatus status, bool startupInventory = false)
     {
         status = default;
-        if (utf8.Length is 0 or > MaxMessageBytes) return false;
+        if (utf8.IsEmpty || utf8.Length > (startupInventory ? MaxInventoryBytes : MaxMessageBytes)) return false;
         try
         {
             using var document = JsonDocument.Parse(utf8.ToArray(), new JsonDocumentOptions
