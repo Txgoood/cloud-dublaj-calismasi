@@ -5,7 +5,7 @@
 
   window.COUCHSUBS_PLATFORM = {
     appVersion: '0.9.66',
-    appBuild: 192,
+    appBuild: 193,
     backKey: 461,
 
     // Oyun kumandayla oynanır, TV kumandasına dokunulmaz; TV bunu boşta sanıp ekran koruyucuya ve sonra uykuya

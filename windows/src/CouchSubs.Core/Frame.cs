@@ -200,9 +200,23 @@ public static class ReadingFallback
             () => recognize(image.Crop(x, 0, width, image.Height).Scaled(2)).PlacedIn(stripArea),
             () => recognize(image.Scaled(2)),
         ];
-        var results = new Reading[fallbacks.Length];
-        Parallel.For(0, fallbacks.Length, index => results[index] = fallbacks[index]());
-        return results.FirstOrDefault(r => r.Lines.Count > 0) ?? Reading.Empty;
+        var results = new Reading?[fallbacks.Length];
+        Parallel.For(0, fallbacks.Length, index => results[index] = TryRead(fallbacks[index]));
+        // Ek okumalar yalnız kurtarma denemesidir: bölge zaten okundu ve boş çıktı. Aynı anda okurken biri
+        // başarısız olursa tek başına yeniden denenir; yine olmazsa boş sayılır, yazı tanıma bozuk sayılmaz.
+        for (var index = 0; index < results.Length; index++)
+            results[index] ??= TryRead(fallbacks[index]) ?? Reading.Empty;
+        return results.FirstOrDefault(r => r!.Lines.Count > 0) ?? Reading.Empty;
+    }
+
+    private static Reading? TryRead(Func<Reading> read)
+    {
+        try { return read(); }
+        catch (Exception error)
+        {
+            LiveDiagnostics.Record("subtitle.ocr_fallback_error", source: $"{error.GetType().Name} 0x{error.HResult:X8}");
+            return null;
+        }
     }
 
     private static (int X, int Width) CenterStrip(Frame image, double widthFraction)

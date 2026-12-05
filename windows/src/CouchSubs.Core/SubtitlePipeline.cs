@@ -122,7 +122,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             {
                 // Akış sürer; neden tanı kaydında görünür.
                 Interlocked.Increment(ref ocrFailureStreak);
-                LiveDiagnostics.Record("subtitle.ocr_error", source: error.GetType().Name);
+                LiveDiagnostics.Record("subtitle.ocr_error", source: $"{error.GetType().Name} 0x{error.HResult:X8}");
                 return Reading.Empty;
             }
         });
