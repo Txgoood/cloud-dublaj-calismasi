@@ -18,11 +18,17 @@ internal sealed class PxPlayAudioCapture : IPxPlayAudioCapture
             var processes = Process.GetProcessesByName("PXPlay");
             try
             {
-                if (processes.Length == 1)
-                    await CaptureProcessAsync(processes[0], receive, token).ConfigureAwait(false);
+                // Birden çok PXPlay süreci varsa penceresi olan (görüntüyü gösteren) seçilir.
+                var target = processes.Length == 1 ? processes[0]
+                    : processes.FirstOrDefault(process => process.MainWindowHandle != IntPtr.Zero);
+                if (target is not null)
+                    await CaptureProcessAsync(target, receive, token).ConfigureAwait(false);
+                else
+                    CouchSubs.Core.LiveDiagnostics.Record("speaker.pxplay_not_found", samples: processes.Length);
             }
-            catch (Exception error) when (error is COMException or InvalidOperationException or TimeoutException)
+            catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
             {
+                CouchSubs.Core.LiveDiagnostics.Record("speaker.pxplay_error", source: error.GetType().Name);
                 Trace.TraceWarning("PXPlay audio capture: {0}", error.Message);
             }
             finally

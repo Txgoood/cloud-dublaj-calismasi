@@ -534,8 +534,9 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             DubbingEmotionMode.Neural => NeuralSpeech?.RecentSpeech == true,
             _ => true
         };
-        var emotion = EmotionMode == DubbingEmotionMode.Off || Engine == DubbingEngine.Fast
-            ? null : emotions.Resolve(line, EmotionMode, allowCarry);
+        SpeechEmotion? emotion = null;
+        if (EmotionMode != DubbingEmotionMode.Off && Engine != DubbingEngine.Fast)
+            lock (gate) emotion = emotions.Resolve(line, EmotionMode, allowCarry);
         // Build #159: optional text-grounded emotion safety. A mixed
         // soundtrack can indicate speech activity, never emotional identity.
         if (ExpressiveSafety && Engine != DubbingEngine.Fast)
@@ -610,7 +611,12 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         }
         else
         {
-            audio.Play(wav);
+            // Durdurma ile yarışmasın: kuşak denetimi ve çalma aynı kilit altında.
+            lock (gate)
+            {
+                if (number != generation) return;
+                audio.Play(wav);
+            }
             await WaitWhileCurrentAsync(milliseconds + 60, number, FinishCurrentLine && !ready.Preview ? ready : null);
         }
     }

@@ -15,7 +15,9 @@ public sealed class GameSpeakerMemory(string directory)
 {
     private sealed record Envelope(int Format, string Game, SpeakerMemorySnapshot Memory);
     public static string DefaultDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CloudDublaj", "speaker-memory");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetEnvironmentVariable("COUCHSUBS_SWITCH_OUTPUT") == "1" ? "CloudDublaj-Switch" : "CloudDublaj",
+        "speaker-memory");
     public static string NormalizeGame(string? game)
     {
         var name = game?.Trim();
@@ -30,6 +32,16 @@ public sealed class GameSpeakerMemory(string directory)
         return Path.Combine(directory, hash + ".json");
     }
 
+    /// <summary>Okunamayan dosyanın üzerine yazılmadan önce bir kopyasını saklar.</summary>
+    public static void PreserveUnreadable(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Copy(path, path + ".unreadable-" + Guid.NewGuid().ToString("N"));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
     public bool Load(string? game, HybridSpeakerRegistry registry)
     {
         try
@@ -41,7 +53,11 @@ public sealed class GameSpeakerMemory(string directory)
                    string.Equals(value.Game, NormalizeGame(game), StringComparison.OrdinalIgnoreCase) &&
                    registry.Restore(value.Memory);
         }
-        catch (Exception) { return false; }
+        catch (Exception)
+        {
+            PreserveUnreadable(FileFor(game));
+            return false;
+        }
     }
 
     public bool Save(string? game, HybridSpeakerRegistry registry)

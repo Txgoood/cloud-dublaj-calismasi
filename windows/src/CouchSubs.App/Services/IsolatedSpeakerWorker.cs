@@ -68,10 +68,20 @@ internal static class IsolatedSpeakerWorker
                 try
                 {
                     var hash = GtaReferenceSpeakerBank.ModelHash(model);
-                    learned = GtaReferenceSpeakerBank.Load(learnedPath, hash, extractor.Dimensions);
+                    try { learned = GtaReferenceSpeakerBank.Load(learnedPath, hash, extractor.Dimensions); }
+                    catch (Exception error) when (error is InvalidDataException or JsonException)
+                    {
+                        // Bozuk veya başka modele ait dosya saklanır; yedek varsa ondan, yoksa boş devam edilir.
+                        GameSpeakerMemory.PreserveUnreadable(learnedPath);
+                        try { learned = GtaReferenceSpeakerBank.Load(learnedPath + ".previous", hash, extractor.Dimensions); }
+                        catch (Exception backup) when (backup is InvalidDataException or JsonException)
+                        {
+                            GameSpeakerMemory.PreserveUnreadable(learnedPath + ".previous");
+                        }
+                    }
                     learnedModel = hash;
                 }
-                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             }
             var learning = new PxPlayProfileLearning(references, learned);
             bool SaveLearned()

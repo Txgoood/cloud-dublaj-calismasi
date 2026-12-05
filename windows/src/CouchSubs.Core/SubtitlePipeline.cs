@@ -111,7 +111,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 }
                 return read;
             }
-            catch { return Reading.Empty; }
+            catch (Exception error)
+            {
+                // Akış sürer; neden tanı kaydında görünür.
+                LiveDiagnostics.Record("subtitle.ocr_error", source: error.GetType().Name);
+                return Reading.Empty;
+            }
         });
         // Kumanda ipuçları ("R2 Swing") altyazı değildir; çevrilmez, yeri de altyazının yerine katılmaz.
         // Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") de çevirmene gitmez.

@@ -1775,9 +1775,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (cropped) await current.ProcessAreaAsync(frame, region);
             else await current.ProcessAsync(frame, region);
         }
-        catch
+        catch (Exception error)
         {
             // Tek bir karenin okunamaması akışı durdurmaz.
+            LiveDiagnostics.Record("subtitle.frame_error", source: error.GetType().Name);
         }
         finally
         {

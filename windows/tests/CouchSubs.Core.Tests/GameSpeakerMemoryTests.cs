@@ -80,4 +80,20 @@ public sealed class GameSpeakerMemoryTests
         Assert.Null(registry.Resolve(extra).Name);
         Assert.True(new HybridSpeakerRegistry().Restore(registry.Snapshot()));
     }
+
+    [Xunit.Fact]
+    public void UnreadableFileIsPreserved()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "memory.json");
+            File.WriteAllText(path, "broken");
+            CouchSubs.Core.Dubbing.GameSpeakerMemory.PreserveUnreadable(path);
+            var copy = Assert.Single(Directory.GetFiles(directory, "memory.json.unreadable-*"));
+            Assert.Equal("broken", File.ReadAllText(copy));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
 }

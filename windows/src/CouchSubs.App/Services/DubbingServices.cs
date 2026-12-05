@@ -105,7 +105,12 @@ internal sealed class PocketDubbingModel : IDubbingModel
         // 438 MB'lık yerel kopyalama arayüz iş parçacığını kilitlemesin.
         private Task<PocketTtsServer> Server()
         {
-            lock (gate) return ready ??= Task.Run(createServer);
+            lock (gate)
+            {
+                // Başarısız hazırlık saklanmaz; sonraki cümle yeniden dener.
+                if (ready is { IsFaulted: true } or { IsCanceled: true }) ready = null;
+                return ready ??= Task.Run(createServer);
+            }
         }
 
         public async Task StartAsync(CancellationToken cancellationToken = default) =>
@@ -118,7 +123,7 @@ internal sealed class PocketDubbingModel : IDubbingModel
         {
             Task<PocketTtsServer>? existing;
             lock (gate) existing = ready;
-            if (existing is not null)
+            if (existing is { IsFaulted: false, IsCanceled: false })
                 await (await existing).DisposeAsync();
         }
     }
