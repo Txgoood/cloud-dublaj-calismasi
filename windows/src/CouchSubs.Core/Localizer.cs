@@ -25,7 +25,13 @@ public sealed class Localizer
     public string Language => language;
 
     public string this[string key] =>
-        Catalog.Value.TryGetValue(key, out var values) && values.TryGetValue(language, out var value) ? value : key;
+        Brand(key, Catalog.Value.TryGetValue(key, out var values) && values.TryGetValue(language, out var value) ? value : key);
+
+    /// <summary>Bilgisayar uygulamasının adı "Cloud Dublaj"; TV uygulaması CouchSubs adını korur.</summary>
+    private static string Brand(string key, string text) =>
+        key.Contains("TV app", StringComparison.Ordinal) ? text
+            : text.Replace("CouchSubs'ta", "Cloud Dublaj'da").Replace("CouchSubs’ta", "Cloud Dublaj’da")
+                .Replace("CouchSubs", "Cloud Dublaj");
 
     /// <summary>xcstrings biçim belirteçlerini (%@, %lld, %1$@ …) verilen değerlerle doldurur.</summary>
     public string Format(string key, params object[] args) => Fill(this[key], args);

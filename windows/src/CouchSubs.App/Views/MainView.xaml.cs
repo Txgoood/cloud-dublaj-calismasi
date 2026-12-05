@@ -184,7 +184,7 @@ public partial class MainView : UserControl
         try
         {
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "CouchSubs İnceleme Kayıtları");
+                "Cloud Dublaj İnceleme Kayıtları");
             var directory = await inspection.SaveAsync(root);
             InspectionStatus.Text = directory is { } saved
                 ? $"{(saved.HasAudio ? "Sesli" : "Sessiz")} klip kaydedildi: {saved.Directory}"

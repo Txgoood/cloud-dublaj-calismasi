@@ -50,7 +50,7 @@ public sealed class FreeAreaWindow : Window
     {
         this.controller = controller;
         this.frame = frame;
-        Title = "CouchSubs";
+        Title = "Cloud Dublaj";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         if (controller.IsPcMode)

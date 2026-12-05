@@ -47,11 +47,11 @@ internal static class StartupGuard
     {
         var list = string.Join("\n", files.Take(8).Select(f => "  • " + f)) + (files.Count > 8 ? "\n  • …" : "");
         return Turkish
-            ? $"CouchSubs açılamadı: program klasöründe şu dosyalar yok:\n\n{list}\n\n" +
+            ? $"Cloud Dublaj açılamadı: program klasöründe şu dosyalar yok:\n\n{list}\n\n" +
               "Bunun en sık nedeni antivirüs programının dosyayı karantinaya almasıdır. Windows Güvenliği › Virüs ve tehdit " +
               "koruması › Koruma geçmişi'nden dosyayı geri yükleyin ya da CouchSubs-windows-x64.zip'i yeniden indirip " +
               "\"Tümünü ayıkla\" ile bir klasöre çıkarın. Programı zip'in içinden çalıştırmayın."
-            : $"CouchSubs could not start: these files are missing from its folder:\n\n{list}\n\n" +
+            : $"Cloud Dublaj could not start: these files are missing from its folder:\n\n{list}\n\n" +
               "This usually means an antivirus moved them to quarantine. Restore them from Windows Security › Virus & threat " +
               "protection › Protection history, or download CouchSubs-windows-x64.zip again and use \"Extract all\". " +
               "Do not run the app from inside the zip.";
@@ -59,8 +59,8 @@ internal static class StartupGuard
 
     public static string ErrorMessage(Exception error) =>
         (Turkish
-            ? "CouchSubs beklenmeyen bir hatayla karşılaştı:\n\n"
-            : "CouchSubs ran into an unexpected error:\n\n") +
+            ? "Cloud Dublaj beklenmeyen bir hatayla karşılaştı:\n\n"
+            : "Cloud Dublaj ran into an unexpected error:\n\n") +
         $"{error.GetType().Name}: {error.Message}\n\n" +
         (Turkish
             ? $"Ayrıntılar {LogPath} dosyasında. Sorunu bu dosyayla birlikte GitHub'daki Issues sayfasından bildirebilirsiniz."
@@ -72,7 +72,7 @@ internal static class StartupGuard
         Log(message, error);
         if (renderFolder is null)
         {
-            MessageBox.Show(message, "CouchSubs", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(message, "Cloud Dublaj", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         else
         {
@@ -91,7 +91,7 @@ internal static class StartupGuard
         app.DispatcherUnhandledException += (_, e) =>
         {
             Log("DispatcherUnhandledException", e.Exception);
-            MessageBox.Show(ErrorMessage(e.Exception), "CouchSubs", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ErrorMessage(e.Exception), "Cloud Dublaj", MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>

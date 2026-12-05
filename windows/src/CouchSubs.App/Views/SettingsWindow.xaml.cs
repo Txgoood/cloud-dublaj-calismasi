@@ -29,7 +29,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         SelectSection(0);
         var version = Assembly.GetEntryAssembly()?.GetName().Version;
-        BuildInfo.Text = version is null ? "" : $"CouchSubs v{version.Major}.{version.Minor}.{version.Build} · Build #{version.Revision}";
+        BuildInfo.Text = version is null ? "" : $"Cloud Dublaj v{version.Major}.{version.Minor}.{version.Build} · Build #{version.Revision}";
         var settings = controller.Settings;
         // Every action is editable. The previous F11/F12 and Num 0/1/2/3/8
         // values remain the defaults for existing settings files.

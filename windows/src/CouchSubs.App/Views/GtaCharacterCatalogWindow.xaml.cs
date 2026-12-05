@@ -52,7 +52,7 @@ public partial class GtaCharacterCatalogWindow : Window
 
     private bool busy;
     private const string AudioFiles = "Ses dosyaları (*.wav;*.mp3;*.ogg;*.m4a;*.flac)|*.wav;*.mp3;*.ogg;*.m4a;*.flac";
-    private const string ProfileFiles = "CouchSubs ses profili (*.json)|*.json";
+    private const string ProfileFiles = "Cloud Dublaj ses profili (*.json)|*.json";
 
     private void ShowProfile(GtaCharacter? character)
     {
@@ -175,7 +175,7 @@ public partial class GtaCharacterCatalogWindow : Window
             {
                 File.SetLastWriteTimeUtc(GtaReferenceSpeakerBank.DefaultPath, DateTime.UtcNow);
                 File.Delete(GtaReferenceSpeakerBank.DefaultPath + ".refined");
-                ProfileStatus.Text = "Onaylı profiller korunuyor. Tanımada kullanmak için CouchSubs’u yeniden aç.";
+                ProfileStatus.Text = "Onaylı profiller korunuyor. Tanımada kullanmak için Cloud Dublaj’ı yeniden aç.";
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { ProfileStatus.Text = error.Message; }
@@ -222,7 +222,7 @@ public partial class GtaCharacterCatalogWindow : Window
             {
                 var details = (await error).Trim();
                 throw new InvalidOperationException(process.ExitCode == 2 && details.Length > 0 ? details :
-                    "Ses tanıma modeli çalıştırılamadı. CouchSubs açık kalacak.");
+                    "Ses tanıma modeli çalıştırılamadı. Cloud Dublaj açık kalacak.");
             }
             using var payload = JsonDocument.Parse(await output);
             if (action == "test")
@@ -238,7 +238,7 @@ public partial class GtaCharacterCatalogWindow : Window
             {
                 SetBusy(false);
                 ShowProfile(character);
-                ProfileStatus.Text += " Oyun tanımasında kullanmak için CouchSubs’u yeniden aç.";
+                ProfileStatus.Text += " Oyun tanımasında kullanmak için Cloud Dublaj’ı yeniden aç.";
             }
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or JsonException or System.ComponentModel.Win32Exception)

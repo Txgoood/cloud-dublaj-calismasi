@@ -182,7 +182,7 @@ public partial class DubbingCard : UserControl
         var dialog = new SaveFileDialog
         {
             Title = "Karakter kütüphanesini yedekle",
-            Filter = "CouchSubs karakter kütüphanesi (*.json)|*.json",
+            Filter = "Cloud Dublaj karakter kütüphanesi (*.json)|*.json",
             DefaultExt = ".json",
             FileName = safe + "-CouchSubs-karakterler.json",
             OverwritePrompt = true
@@ -193,7 +193,7 @@ public partial class DubbingCard : UserControl
             File.WriteAllText(dialog.FileName, controller.ExportGameLibrary(game),
                 new System.Text.UTF8Encoding(false));
             MessageBox.Show("Karakter kütüphanesi yedeklendi. Dosyayı güvenli bir yerde saklayın.",
-                "CouchSubs", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Cloud Dublaj", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -207,7 +207,7 @@ public partial class DubbingCard : UserControl
         var dialog = new OpenFileDialog
         {
             Title = "Karakter kütüphanesi yedeğini seç",
-            Filter = "CouchSubs karakter kütüphanesi (*.json)|*.json",
+            Filter = "Cloud Dublaj karakter kütüphanesi (*.json)|*.json",
             CheckFileExists = true
         };
         if (dialog.ShowDialog() != true) return;
@@ -232,7 +232,7 @@ public partial class DubbingCard : UserControl
                 game = controller.ImportGameLibrary(json, overwrite: true);
             }
             MessageBox.Show(game + " karakter kütüphanesi içe aktarıldı.",
-                "CouchSubs", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Cloud Dublaj", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
@@ -248,7 +248,7 @@ public partial class DubbingCard : UserControl
         if (game == GameCastLibrary.DefaultGame)
         {
             MessageBox.Show("Genel profili silinemez. Silmek istediğin oyunu seç.",
-                "CouchSubs", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Cloud Dublaj", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (MessageBox.Show(
