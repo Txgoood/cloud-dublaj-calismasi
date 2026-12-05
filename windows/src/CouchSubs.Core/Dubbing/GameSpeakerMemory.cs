@@ -15,7 +15,7 @@ public sealed class GameSpeakerMemory(string directory)
 {
     private sealed record Envelope(int Format, string Game, SpeakerMemorySnapshot Memory);
     public static string DefaultDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CouchSubs", "speaker-memory");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CloudDublaj", "speaker-memory");
     public static string NormalizeGame(string? game)
     {
         var name = game?.Trim();

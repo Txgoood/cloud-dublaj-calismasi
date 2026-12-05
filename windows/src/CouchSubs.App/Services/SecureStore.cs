@@ -73,11 +73,11 @@ public sealed class SecureStore(string path)
     }
 }
 
-/// <summary>Uygulamanın kullanıcıya özel klasörü (%LOCALAPPDATA%\CouchSubs).</summary>
+/// <summary>Uygulamanın kullanıcıya özel klasörü (%LOCALAPPDATA%\CloudDublaj).</summary>
 public static class AppPaths
 {
     internal static string ProfileName { get; } =
-        Environment.GetEnvironmentVariable("COUCHSUBS_SWITCH_OUTPUT") == "1" ? "CouchSubs-Switch" : "CouchSubs";
+        Environment.GetEnvironmentVariable("COUCHSUBS_SWITCH_OUTPUT") == "1" ? "CloudDublaj-Switch" : "CloudDublaj";
     public static string Data { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProfileName);
     public static string Models { get; } = Path.Combine(Data, "models");
 }
