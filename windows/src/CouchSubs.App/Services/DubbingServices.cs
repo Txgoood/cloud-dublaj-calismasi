@@ -65,7 +65,7 @@ internal sealed class PocketDubbingModel : IDubbingModel
         if (string.IsNullOrWhiteSpace(publicRoot) || !DubbingModel.IsAsciiPath(publicRoot))
             throw new InvalidOperationException("Pocket TTS için ASCII yol bulunamadı (PUBLIC).");
 
-        var directory = Path.Combine(publicRoot, "CouchSubs", "tts-runtime", DubbingModel.Revision);
+        var directory = Path.Combine(publicRoot, AppPaths.ProfileName, "tts-runtime", DubbingModel.Revision);
         Directory.CreateDirectory(directory);
         foreach (var file in DubbingModel.Files)
         {

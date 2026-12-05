@@ -20,6 +20,8 @@ public enum DubbingOutput
     Agon,
     /// <summary>PS5 kablosuz kulaklık: PC sesi ancak kulaklık bilgisayardan ikinci ses akışı alabiliyorsa duyulur.</summary>
     Headset,
+    /// <summary>Yerel CouchSwitch köprüsü üzerinden Nintendo Switch.</summary>
+    Switch,
 }
 
 /// <summary>Seslendirme motoru.</summary>
@@ -289,7 +291,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         if (interrupt)
         {
             audio.Stop();
-            server().StopSpeech();
+            server().StopSpeech(switchOnly: Output == DubbingOutput.Switch);
         }
         _ = Task.Run(() => RunAsync(number));
     }
@@ -348,7 +350,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             expressivePlanner.Reset();
         }
         audio.Stop();
-        server().StopSpeech();
+        server().StopSpeech(switchOnly: Output == DubbingOutput.Switch);
     }
 
     public async ValueTask DisposeAsync()
@@ -600,9 +602,9 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             LiveDiagnostics.Record("dubbing.playback_request", now - ready.SubmittedMs, output.ToString(), line: line);
         }
         var milliseconds = (int)(speech.Duration * 1000);
-        if (output == DubbingOutput.Tv)
+        if (output is DubbingOutput.Tv or DubbingOutput.Switch)
         {
-            server().SendSpeech(wav, milliseconds);
+            server().SendSpeech(wav, milliseconds, switchOnly: output == DubbingOutput.Switch);
             // TV sesi ağdan alıp çalmaya biraz geç başlar; sıradaki cümle bunu kesmesin.
             await WaitWhileCurrentAsync(milliseconds + 250, number);
         }

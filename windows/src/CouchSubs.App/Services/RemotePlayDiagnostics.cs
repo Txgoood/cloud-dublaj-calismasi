@@ -17,7 +17,7 @@ internal static class RemotePlayDiagnostics
     private static readonly BlockingCollection<string> Lines = new(boundedCapacity: 2000);
 
     internal static string LogPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CouchSubs", "remoteplay.log");
+        Path.Combine(AppPaths.Data, "remoteplay.log");
 
     public static void Start()
     {

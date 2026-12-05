@@ -19,7 +19,7 @@ internal sealed class SmoothFrameGenerator : IDisposable
 
     public SmoothFrameGenerator(int width, int height)
     {
-        var couchSubs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CouchSubs");
+        var couchSubs = AppPaths.Data;
         var runtime = Path.Combine(couchSubs, "frame-generation");
         var packages = Path.Combine(runtime, "python-packages");
         var python = Path.Combine(runtime, "venv", "Scripts", "python.exe");

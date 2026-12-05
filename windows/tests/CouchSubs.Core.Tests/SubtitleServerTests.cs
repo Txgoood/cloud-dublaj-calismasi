@@ -31,6 +31,43 @@ public class SubtitleServerTests
     }
 
     [Fact]
+    public async Task SwitchDubbingStaysOffTvAndReceivesPcScreenTranslations()
+    {
+        using var server = new SubtitleServer(0);
+        var port = await server.StartAsync();
+        var origin = $"http://127.0.0.1:{port}";
+        using var console = await Http.GetAsync($"{origin}/events/switch", HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(HttpStatusCode.OK, console.StatusCode);
+        Assert.False(console.Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.Equal(0, server.ConnectedClients);
+        using var tv = await Http.GetAsync($"{origin}/events", HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(1, server.ConnectedClients);
+
+        byte[] wave = [1, 2, 3, 4];
+        server.SendScreen([new("Map", "Harita", new TextBox(0, 0, 1, 1), 0.1)], 1200, obsOnly: true);
+        server.SendSpeech(wave, 1200, switchOnly: true);
+        server.StopSpeech(switchOnly: true);
+        server.Clear();
+
+        using var switchReader = new StreamReader(await console.Content.ReadAsStreamAsync());
+        var switchLines = await ReadLines(switchReader, "event: clear").WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains("event: screen", switchLines);
+        Assert.Contains("event: speech", switchLines);
+        Assert.Contains("event: speech-stop", switchLines);
+        Assert.Contains(switchLines, line => line.Contains("/switch/speech/1.wav"));
+
+        using var tvReader = new StreamReader(await tv.Content.ReadAsStreamAsync());
+        var tvLines = await ReadLines(tvReader, "event: clear").WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.DoesNotContain("event: screen", tvLines);
+        Assert.DoesNotContain("event: speech", tvLines);
+        Assert.DoesNotContain("event: speech-stop", tvLines);
+
+        using var audio = await Http.GetAsync($"{origin}/switch/speech/1.wav");
+        Assert.False(audio.Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.Equal(wave, await audio.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
     public async Task StreamsSubtitleAndClearEventsWithCors()
     {
         using var server = new SubtitleServer(0);

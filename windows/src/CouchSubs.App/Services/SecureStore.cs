@@ -76,6 +76,8 @@ public sealed class SecureStore(string path)
 /// <summary>Uygulamanın kullanıcıya özel klasörü (%LOCALAPPDATA%\CouchSubs).</summary>
 public static class AppPaths
 {
-    public static string Data { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CouchSubs");
+    internal static string ProfileName { get; } =
+        Environment.GetEnvironmentVariable("COUCHSUBS_SWITCH_OUTPUT") == "1" ? "CouchSubs-Switch" : "CouchSubs";
+    public static string Data { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProfileName);
     public static string Models { get; } = Path.Combine(Data, "models");
 }

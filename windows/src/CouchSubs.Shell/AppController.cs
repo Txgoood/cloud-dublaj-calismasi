@@ -2327,7 +2327,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             SmartTiming = settings.Dubbing.SmartTiming,
             Prosody = gameProsody,
             NeuralSpeech = services.NeuralSpeech,
-            Output = settings.Source == GameSource.Pc ? DubbingOutput.Computer : settings.Dubbing.Output,
+            Output = settings.Source == GameSource.Pc
+                ? Environment.GetEnvironmentVariable("COUCHSUBS_SWITCH_OUTPUT") == "1"
+                    ? DubbingOutput.Switch : DubbingOutput.Computer
+                : settings.Dubbing.Output,
         };
         made.VoiceAssigned += (name, voice) =>
         {

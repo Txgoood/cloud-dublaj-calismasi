@@ -60,11 +60,13 @@ public interface ISubtitleSender
 /// </summary>
 public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposable
 {
-    private sealed class Client(TcpClient tcp, bool viewer = false)
+    private enum ClientKind { Tv, Obs, Switch }
+
+    private sealed class Client(TcpClient tcp, ClientKind kind)
     {
         public TcpClient Tcp { get; } = tcp;
         /// <summary>OBS katmanı gibi TV olmayan izleyici: olayları alır ama "TV bağlı" sayısına katılmaz.</summary>
-        public bool Viewer { get; } = viewer;
+        public ClientKind Kind { get; } = kind;
         public Stream Stream { get; } = tcp.GetStream();
         /// <summary>Aynı bağlantıya iki yazma iç içe geçmesin.</summary>
         public SemaphoreSlim WriteLock { get; } = new(1, 1);
@@ -94,7 +96,7 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
         get { lock (gate) return TvCount(); }
     }
 
-    private int TvCount() => clients.Count(c => !c.Viewer);
+    private int TvCount() => clients.Count(c => c.Kind == ClientKind.Tv);
 
     /// <summary>OBS'de "Tarayıcı kaynağı" olarak eklenen altyazı katmanı (<c>GET /obs</c>; Mac ile aynı dosya).</summary>
     public static byte[] ObsOverlay { get; } = LoadObsOverlay();
@@ -194,12 +196,13 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
             return json;
         }).ToList();
         Broadcast(Frame("screen", new SortedDictionary<string, object> { ["duration"] = durationMs, ["items"] = list }),
-            obsOnly);
+            obsOnly ? client => client.Kind != ClientKind.Tv : null);
     }
 
     /// <summary>TV'deki "ekranı çevir" çevirilerini kaldırır (altyazıya dokunmaz).</summary>
     public void ClearScreen(bool obsOnly = false) =>
-        Broadcast(Frame("screen-clear", new SortedDictionary<string, object>()), obsOnly);
+        Broadcast(Frame("screen-clear", new SortedDictionary<string, object>()),
+            obsOnly ? client => client.Kind != ClientKind.Tv : null);
 
     private static SortedDictionary<string, object> BoxJson(TextBox b) => new()
     {
@@ -216,21 +219,24 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
     /// Dublaj sesini TV'ye gönderir: ses <c>/speech/&lt;n&gt;.wav</c> adresinden verilir, <c>speech</c> olayı adresi
     /// bildirir. Son 16 ses tutulur.
     /// </summary>
-    public void SendSpeech(byte[] wav, int durationMs)
+    public void SendSpeech(byte[] wav, int durationMs, bool switchOnly = false)
     {
         string path;
         lock (gate)
         {
-            path = $"/speech/{++speechNumber}.wav";
+            path = switchOnly ? $"/switch/speech/{++speechNumber}.wav" : $"/speech/{++speechNumber}.wav";
             files[path] = (wav, "audio/wav");
             speechPaths.Enqueue(path);
             while (speechPaths.Count > 16) files.Remove(speechPaths.Dequeue());
         }
-        Broadcast(Frame("speech", new SortedDictionary<string, object> { ["duration"] = durationMs, ["url"] = path }));
+        Broadcast(Frame("speech", new SortedDictionary<string, object> { ["duration"] = durationMs, ["url"] = path }),
+            switchOnly ? client => client.Kind == ClientKind.Switch : null);
     }
 
     /// <summary>TV'de çalan dublajı durdurur.</summary>
-    public void StopSpeech() => Broadcast(Frame("speech-stop", new SortedDictionary<string, object>()));
+    public void StopSpeech(bool switchOnly = false) =>
+        Broadcast(Frame("speech-stop", new SortedDictionary<string, object>()),
+            switchOnly ? client => client.Kind == ClientKind.Switch : null);
 
     public void SendStyle(SubtitleStyle style)
     {
@@ -262,13 +268,19 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
             var method = parts.Length > 0 ? parts[0] : "";
             var target = parts.Length > 1 ? parts[1] : "";
             var path = target.Split('?')[0];
+            var local = tcp.Client.RemoteEndPoint is IPEndPoint remote && IPAddress.IsLoopback(remote.Address);
 
             if (method == "OPTIONS") await RespondAndClose(tcp, "204 No Content");
-            else if (method == "GET" && path == "/events") await OpenStream(tcp, target.Contains("viewer=obs", StringComparison.Ordinal));
+            else if (method == "GET" && path == "/events")
+                await OpenStream(tcp, target.Contains("viewer=obs", StringComparison.Ordinal) ? ClientKind.Obs : ClientKind.Tv);
+            else if (method == "GET" && path == "/events/switch" && local)
+                await OpenStream(tcp, ClientKind.Switch);
             else if (method == "GET" && path == "/obs") await RespondAndClose(tcp, ObsOverlay, "text/html; charset=utf-8");
             // TV uygulaması ağdaki bilgisayarı bu yanıtla tanır.
             else if (method == "GET" && path == "/hello") await RespondAndClose(tcp, "200 OK", "{\"app\":\"couchsubs\"}");
-            else if (method == "GET" && FindFile(path) is { } file) await RespondAndClose(tcp, file.Data, file.Type);
+            else if (method == "GET" && (local || !path.StartsWith("/switch/", StringComparison.Ordinal)) &&
+                FindFile(path) is { } file)
+                await RespondAndClose(tcp, file.Data, file.Type, cors: !path.StartsWith("/switch/", StringComparison.Ordinal));
             else await RespondAndClose(tcp, "404 Not Found");
         }
         catch
@@ -299,9 +311,10 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
         lock (gate) return files.TryGetValue(path, out var file) ? file : null;
     }
 
-    private static async Task RespondAndClose(TcpClient tcp, byte[] data, string type)
+    private static async Task RespondAndClose(TcpClient tcp, byte[] data, string type, bool cors = true)
     {
-        var head = $"HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: {type}\r\nCache-Control: no-cache\r\n" +
+        var access = cors ? "Access-Control-Allow-Origin: *\r\n" : "";
+        var head = $"HTTP/1.1 200 OK\r\n{access}Content-Type: {type}\r\nCache-Control: no-cache\r\n" +
                    $"Content-Length: {data.Length}\r\nConnection: close\r\n\r\n";
         var stream = tcp.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
@@ -316,16 +329,16 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
         tcp.Dispose();
     }
 
-    private async Task OpenStream(TcpClient tcp, bool viewer = false)
+    private async Task OpenStream(TcpClient tcp, ClientKind kind)
     {
         var head = new StringBuilder()
             .Append("HTTP/1.1 200 OK\r\n")
             .Append("Content-Type: text/event-stream; charset=utf-8\r\n")
             .Append("Cache-Control: no-cache\r\n")
             .Append("Connection: keep-alive\r\n")
-            .Append("Access-Control-Allow-Origin: *\r\n\r\n")
+            .Append(kind == ClientKind.Switch ? "\r\n" : "Access-Control-Allow-Origin: *\r\n\r\n")
             .Append("retry: 2000\n\n");
-        var client = new Client(tcp, viewer);
+        var client = new Client(tcp, kind);
         int count;
         lock (gate)
         {
@@ -363,10 +376,10 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
     }
 
     /// <summary>Gönderim hatası alan bağlantı kopmuş sayılır ve listeden çıkarılır.</summary>
-    private void Broadcast(string frame, bool obsOnly = false)
+    private void Broadcast(string frame, Func<Client, bool>? filter = null)
     {
         List<Client> targets;
-        lock (gate) targets = [.. clients.Where(client => !obsOnly || client.Viewer)];
+        lock (gate) targets = [.. clients.Where(client => filter is null || filter(client))];
         foreach (var client in targets)
             _ = Write(client, frame).ContinueWith(t => Remove(client), TaskContinuationOptions.OnlyOnFaulted);
     }
