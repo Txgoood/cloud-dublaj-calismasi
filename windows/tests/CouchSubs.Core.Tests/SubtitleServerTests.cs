@@ -202,4 +202,21 @@ public class SubtitleServerTests
         using var response = await Http.GetAsync($"http://127.0.0.1:{port}/nope");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task SilentConnectionIsClosedAfterRequestTimeout()
+    {
+        var server = new CouchSubs.Core.SubtitleServer(port: 0) { RequestTimeout = TimeSpan.FromMilliseconds(200) };
+        var port = await server.StartAsync();
+        try
+        {
+            using var client = new System.Net.Sockets.TcpClient();
+            await client.ConnectAsync(System.Net.IPAddress.Loopback, port);
+            int read;
+            try { read = await client.GetStream().ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (IOException) { read = 0; }
+            Assert.Equal(0, read);
+        }
+        finally { server.Stop(); }
+    }
 }

@@ -1233,6 +1233,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                         captureError = "Seçili ekrandan simsiyah görüntü geliyor. Doğru ekranı seçtiğini, PXPlay'in kenarlıksız pencerede olduğunu ve HDR ayarını kontrol et.";
                     if (captureError is null && pipeline is { OcrFailureStreak: >= 5 })
                         captureError = "Yazı tanıma art arda başarısız oluyor. Windows İngilizce OCR paketini kontrol edip uygulamayı yeniden başlat.";
+                    if (captureError is null && settings.Dubbing is { Enabled: true, ActiveGame: "Genel" })
+                        captureError = "Aktif oyun \"Genel\". GTA 6 karakter seslerinin öğrenilmesi için dublaj ayarlarından GTA 6'yı seç.";
                     if (captureError != lastError)
                     {
                         lastError = captureError;

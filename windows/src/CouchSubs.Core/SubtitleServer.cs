@@ -110,6 +110,9 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
         return memory.ToArray();
     }
 
+    /// <summary>İstek başlıklarını bu sürede göndermeyen bağlantı kapatılır.</summary>
+    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
     /// <summary>Sunucuyu başlatır ve dinlenen portu döner (<c>port: 0</c> ise rastgele seçilen port).</summary>
     public Task<int> StartAsync()
     {
@@ -263,7 +266,9 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
         {
             EnableKeepAlive(tcp.Client);
             var stream = tcp.GetStream();
-            var requestLine = await ReadRequestLine(stream);
+            string? requestLine;
+            using (var timeout = new CancellationTokenSource(RequestTimeout))
+                requestLine = await ReadRequestLine(stream, timeout.Token);
             var parts = requestLine?.Split(' ') ?? [];
             var method = parts.Length > 0 ? parts[0] : "";
             var target = parts.Length > 1 ? parts[1] : "";
@@ -290,13 +295,13 @@ public sealed class SubtitleServer(int port = 8787) : ISubtitleSender, IDisposab
     }
 
     /// <summary>Başlıkların sonuna (boş satır) kadar okur, ilk satırı döner. 64 KB'yi aşan istek kapatılır.</summary>
-    private static async Task<string?> ReadRequestLine(Stream stream)
+    private static async Task<string?> ReadRequestLine(Stream stream, CancellationToken token)
     {
         var buffer = new byte[8192];
         using var head = new MemoryStream();
         while (head.Length < 65536)
         {
-            var count = await stream.ReadAsync(buffer);
+            var count = await stream.ReadAsync(buffer, token);
             if (count == 0) return null;
             head.Write(buffer, 0, count);
             var text = Encoding.ASCII.GetString(head.GetBuffer(), 0, (int)head.Length);

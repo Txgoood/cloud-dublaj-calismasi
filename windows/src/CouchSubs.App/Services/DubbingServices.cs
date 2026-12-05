@@ -71,7 +71,8 @@ internal sealed class PocketDubbingModel : IDubbingModel
         {
             var destination = Path.Combine(directory, file.Name.Replace('/', Path.DirectorySeparatorChar));
             var info = new FileInfo(destination);
-            if (info.Exists && info.Length == file.Bytes) continue;
+            // Ortak klasördeki kopya, kullanıcıya özel asıl dosyayla içerik olarak eşleşmelidir.
+            if (info.Exists && info.Length == file.Bytes && SameContent(store.PathOf(file.Name), destination)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -87,6 +88,14 @@ internal sealed class PocketDubbingModel : IDubbingModel
             }
         }
         return directory;
+    }
+
+    private static bool SameContent(string first, string second)
+    {
+        using var a = File.OpenRead(first);
+        using var b = File.OpenRead(second);
+        return System.Security.Cryptography.SHA256.HashData(a).AsSpan()
+            .SequenceEqual(System.Security.Cryptography.SHA256.HashData(b));
     }
 
     private string WriteConfig()
