@@ -170,6 +170,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public IReadOnlyList<GameDisplay> PcDisplays => services.GameScreen?.Displays() ?? [];
     public string? PcCaptureError { get => pcCaptureError; private set => Set(ref pcCaptureError, value); }
     public string? StartError { get => startError; private set => Set(ref startError, value); }
+    /// <summary>Windows'un vermediği genel kısayollar; pencere katmanı doldurur.</summary>
+    public string? HotkeyWarning { get => hotkeyWarning; set => Set(ref hotkeyWarning, value); }
+    private string? hotkeyWarning;
+    private volatile bool pcSubtitleSeen;
+    private volatile bool pxPlayAudioExpected;
+    private volatile bool pxPlayAudioHeard;
     public event Action<string, int, string, TextBox?, IReadOnlyList<SubtitleDisplayLine>?>? PcSubtitleReady;
     public event Action? PcSubtitleClear;
     public event Action<string, string>? InspectionSubtitle;
@@ -1184,6 +1190,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             server.SendStyle(settings.Style);
             SubtitlesPaused = false;
             PcCaptureError = null;
+            pcSubtitleSeen = false;
+            pxPlayAudioExpected = false;
+            pxPlayAudioHeard = false;
             MakePipeline();
             // PC oyun sesi zaten Windows mikserindedir; ikinci bir PS5 ses hattı başlatılmaz.
             pulseAudioActive = false;
@@ -1199,6 +1208,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 string? lastError = null;
                 long lastFullCapture = 0;
                 long? blackSince = null;
+                var started = Environment.TickCount64;
                 while (!token.IsCancellationRequested)
                 {
                     string? captureError = null;
@@ -1229,12 +1239,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     {
                         captureError = "Ekran yakalanamadı. " + error.Message;
                     }
-                    if (captureError is null && blackSince is { } black && Environment.TickCount64 - black >= 10000)
-                        captureError = "Seçili ekrandan simsiyah görüntü geliyor. Doğru ekranı seçtiğini, PXPlay'in kenarlıksız pencerede olduğunu ve HDR ayarını kontrol et.";
-                    if (captureError is null && pipeline is { OcrFailureStreak: >= 5 })
-                        captureError = "Yazı tanıma art arda başarısız oluyor. Windows İngilizce OCR paketini kontrol edip uygulamayı yeniden başlat.";
-                    if (captureError is null && settings.Dubbing is { Enabled: true, ActiveGame: "Genel" })
-                        captureError = "Aktif oyun \"Genel\". GTA 6 karakter seslerinin öğrenilmesi için dublaj ayarlarından GTA 6'yı seç.";
+                    captureError ??= PcSessionWarning(new PcSessionState(
+                        Environment.TickCount64 - started,
+                        blackSince is { } black ? Environment.TickCount64 - black : null,
+                        pipeline is { OcrFailureStreak: >= 5 },
+                        pcSubtitleSeen || subtitlesPaused,
+                        pxPlayAudioExpected && !pxPlayAudioHeard,
+                        settings.Dubbing is { Enabled: true, ActiveGame: "Genel" }));
                     if (captureError != lastError)
                     {
                         lastError = captureError;
@@ -1254,6 +1265,22 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         finally { IsStarting = false; }
     }
 
+    /// <summary>PC oturumunda ekranda gösterilecek en önemli uyarı; sorun yoksa null.</summary>
+    public static string? PcSessionWarning(PcSessionState state)
+    {
+        if (state.BlackMilliseconds >= 10000)
+            return "Seçili ekrandan simsiyah görüntü geliyor. Doğru ekranı seçtiğini, PXPlay'in kenarlıksız pencerede olduğunu ve HDR ayarını kontrol et.";
+        if (state.OcrFailing)
+            return "Yazı tanıma art arda başarısız oluyor. Windows İngilizce OCR paketini kontrol edip uygulamayı yeniden başlat.";
+        if (!state.SubtitleSeen && state.RunningMilliseconds >= 60000)
+            return "Henüz çevrilen altyazı yok. Oyunda İngilizce altyazının açık olduğunu, altyazı bölgesinin yazıyı kapsadığını ve çeviri modelinin hazır olduğunu kontrol et.";
+        if (state.PxPlayAudioMissing && state.RunningMilliseconds >= 30000)
+            return "PXPlay'den henüz ses alınamadı, karakter sesleri tanınamaz. PXPlay'in açık olduğunu ve oyun sesinin geldiğini kontrol et.";
+        if (state.GeneralGame)
+            return "Aktif oyun \"Genel\". GTA 6 karakter seslerinin öğrenilmesi için dublaj ayarlarından GTA 6'yı seç.";
+        return null;
+    }
+
     private void StartPxPlayAudio(int generation, CancellationToken token)
     {
         if (!settings.Dubbing.Enabled || !settings.Dubbing.AutoSpeakerTracking ||
@@ -1264,6 +1291,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         detector.ConfigureGame(settings.Dubbing.ActiveGame);
         detector.Start();
         speech.Start();
+        pxPlayAudioExpected = true;
         _ = Task.Run(async () =>
         {
             try
@@ -1274,6 +1302,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     if (token.IsCancellationRequested || !IsCurrentSession(generation) || !settings.Dubbing.Enabled ||
                         !settings.Dubbing.AutoSpeakerTracking || settings.Dubbing.SpeechDetection == SpeechDetectionEngine.TextOnly)
                         return;
+                    pxPlayAudioHeard = true;
                     var receive = detector.CapturePacket(pcm, channels, rate);
                     speech.Analyze(pcm, channels, rate, receive);
                 }, token).ConfigureAwait(false);
@@ -1446,6 +1475,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         built.PairShown += (source, translation) =>
         {
             InspectionSubtitle?.Invoke(source, translation);
+            pcSubtitleSeen = true;
             var box = built.LastBox;
             post(() =>
             {

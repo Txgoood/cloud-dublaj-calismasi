@@ -32,6 +32,10 @@ public interface IPxPlayAudioCapture
     Task CaptureAsync(Action<short[], int, int> receive, CancellationToken token);
 }
 
+/// <summary>PC oturumu uyarısını belirleyen durum.</summary>
+public sealed record PcSessionState(long RunningMilliseconds, long? BlackMilliseconds, bool OcrFailing,
+    bool SubtitleSeen, bool PxPlayAudioMissing, bool GeneralGame);
+
 public interface IGameScreenCapture
 {
     IReadOnlyList<GameDisplay> Displays();

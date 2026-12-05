@@ -2,7 +2,7 @@
 # Windows uygulaması: yerel DLL'i (libchiaki + FFmpeg) MSYS2 ile derler, .NET testlerini koşar,
 # uygulamayı tek klasör olarak yayınlar.
 name: windows
-# Paired Windows v0.3.41 (Build #191) + webOS v0.9.66 (Build #191).
+# Paired Windows v0.3.42 (Build #192) + webOS v0.9.66 (Build #192).
 
 on:
   push:
@@ -222,7 +222,7 @@ jobs:
       # Always expose the standalone IPK separately from the Windows EXE artifact.
       - uses: actions/upload-artifact@v4
         with:
-          name: couchsubs-webos-v0.9.66-build191-ipk
+          name: couchsubs-webos-v0.9.66-build192-ipk
           path: dist/tv-app/*.ipk
           if-no-files-found: error
 
@@ -309,7 +309,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CloudDublaj-v0.3.41-build191-installer
+          name: CloudDublaj-v0.3.42-build192-installer
           path: installer/*
           if-no-files-found: error
 

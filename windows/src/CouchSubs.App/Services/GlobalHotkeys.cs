@@ -30,7 +30,8 @@ public enum HotkeyAction
 /// <summary>
 /// Genel kısayollar (default Num 0, 1, 2, 3, 8 and F11/F12): kullanıcı kumandayla oynarken bilgisayardaki pencere arka planda olsa da çalışır.
 /// Kısayollar yalnız <see cref="Enabled"/> iken tutulur; böylece çeviri kapalıyken sayı tuşları diğer uygulamalarda
-/// (Excel gibi) normal çalışır. Tuş başka bir uygulamada kullanılıyorsa sessizce atlanır.
+/// (Excel gibi) normal çalışır. Tuş başka bir uygulamada kullanılıyorsa
+/// atlanır ve <see cref="Warning"/> ile bildirilir.
 /// </summary>
 public sealed partial class GlobalHotkeys : IDisposable
 {
@@ -65,6 +66,11 @@ public sealed partial class GlobalHotkeys : IDisposable
     private readonly Action<HotkeyAction> pressed;
     private readonly List<int> registered = [];
     private bool enabled;
+    private readonly List<string> failed = [];
+
+    /// <summary>Alınamayan kısayolları anlatan uyarı; hepsi alındıysa veya kısayollar kapalıysa null.</summary>
+    public string? Warning => failed.Count == 0 ? null
+        : $"Şu kısayollar alınamadı: {string.Join(", ", failed)}. Başka bir program (örneğin eski CouchSubs) kullanıyor olabilir; onu kapat veya ayarlardan farklı tuş seç.";
     private readonly uint[] configuredKeys = Keys.Select(k => k.VirtualKey).ToArray();
 
     /// <summary>Apply seven non-conflicting shortcuts, and register immediately when running.</summary>
@@ -116,18 +122,22 @@ public sealed partial class GlobalHotkeys : IDisposable
         {
             var id = FirstId + index;
             if (RegisterHotKey(window, id, ModNoRepeat, configuredKeys[index])) registered.Add(id);
+            else failed.Add(HotkeyAssignments.KeyLabel((int)configuredKeys[index]));
         }
         const uint controlAndShift = 0x0006;
         if (RegisterHotKey(window, InspectionId, ModNoRepeat | controlAndShift, 0x78))
             registered.Add(InspectionId);
+        else failed.Add("Ctrl+Shift+F9");
         if (RegisterHotKey(window, SmoothVideoId, ModNoRepeat | controlAndShift, 0x77))
             registered.Add(SmoothVideoId);
+        else failed.Add("Ctrl+Shift+F8");
     }
 
     private void Unregister()
     {
         foreach (var id in registered) UnregisterHotKey(window, id);
         registered.Clear();
+        failed.Clear();
     }
 
     private IntPtr Hook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)

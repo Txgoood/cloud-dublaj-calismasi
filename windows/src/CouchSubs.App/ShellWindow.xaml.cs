@@ -30,6 +30,7 @@ public partial class ShellWindow : Window
             hotkeys = new GlobalHotkeys(new WindowInteropHelper(this).Handle, OnHotkey);
             hotkeys.Configure(controller.Settings);
             hotkeys.Enabled = controller.IsRunning;
+            controller.HotkeyWarning = hotkeys.Warning;
         };
         // Bilgisayarda gösterilecek çeviriler küçük, üstte duran bir kutuda çıkar.
         controller.PcResultReady += PcResultWindow.Display;
@@ -59,6 +60,8 @@ public partial class ShellWindow : Window
         if (e.PropertyName == nameof(AppController.Settings))
             hotkeys?.Configure(controller.Settings);
         if (e.PropertyName == nameof(AppController.IsRunning) && hotkeys is not null) hotkeys.Enabled = controller.IsRunning;
+        if (e.PropertyName is nameof(AppController.Settings) or nameof(AppController.IsRunning))
+            controller.HotkeyWarning = hotkeys?.Warning;
     }
 
     private void OnHotkey(HotkeyAction action)
