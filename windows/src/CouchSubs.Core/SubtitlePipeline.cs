@@ -30,7 +30,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Şu an oyun ekranında duran satırın numarası (bölge boşalınca null).</summary>
     private int? lineOnScreen;
     private long? sourceMissingSince;
-    private const int SpeechGraceMilliseconds = 650;
+    private int ocrFailureStreak;
+
+    /// <summary>Altyazı ekrandan kalktıktan sonra hazırlanan sesin hâlâ çalınabileceği süre.</summary>
+    public int SpeechGraceMilliseconds { get; set; } = 650;
+
+    /// <summary>Art arda başarısız yazı tanıma sayısı; başarılı okumada sıfırlanır.</summary>
+    public int OcrFailureStreak => Volatile.Read(ref ocrFailureStreak);
     /// <summary>Okuma durdurulunca artar; önceki oturumdan dönen çeviriler gösterilmez.</summary>
     private int session;
     /// <summary>Son okunan satırlar; kare değişmediyse yeniden okunmaz, bunlar kullanılır.</summary>
@@ -103,6 +109,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 var read = reader.ReadLines(area, plan.Deep);
                 LiveDiagnostics.Record("subtitle.ocr", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                Volatile.Write(ref ocrFailureStreak, 0);
                 lock (gate)
                 {
                     if (readSession != session) return Reading.Empty;
@@ -114,6 +121,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             catch (Exception error)
             {
                 // Akış sürer; neden tanı kaydında görünür.
+                Interlocked.Increment(ref ocrFailureStreak);
                 LiveDiagnostics.Record("subtitle.ocr_error", source: error.GetType().Name);
                 return Reading.Empty;
             }

@@ -1198,6 +1198,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             {
                 string? lastError = null;
                 long lastFullCapture = 0;
+                long? blackSince = null;
                 while (!token.IsCancellationRequested)
                 {
                     string? captureError = null;
@@ -1213,7 +1214,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                             ? Volatile.Read(ref pcFullCaptureInterval) : world ? 400 : settings.AutoWorldText ? 1200 : 2500;
                         if (lastFullCapture == 0 || now - lastFullCapture >= fullInterval)
                         {
-                            HandleFrame(capture.Capture(display), generation);
+                            var screen = capture.Capture(display);
+                            blackSince = screen.IsBlack() ? blackSince ?? now : null;
+                            HandleFrame(screen, generation);
                             lastFullCapture = now;
                         }
                         else if (!subtitlesPaused)
@@ -1226,6 +1229,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     {
                         captureError = "Ekran yakalanamadı. " + error.Message;
                     }
+                    if (captureError is null && blackSince is { } black && Environment.TickCount64 - black >= 10000)
+                        captureError = "Seçili ekrandan simsiyah görüntü geliyor. Doğru ekranı seçtiğini, PXPlay'in kenarlıksız pencerede olduğunu ve HDR ayarını kontrol et.";
+                    if (captureError is null && pipeline is { OcrFailureStreak: >= 5 })
+                        captureError = "Yazı tanıma art arda başarısız oluyor. Windows İngilizce OCR paketini kontrol edip uygulamayı yeniden başlat.";
                     if (captureError != lastError)
                     {
                         lastError = captureError;
@@ -1467,6 +1474,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         {
             if (ReferenceEquals(pipeline, built) && !subtitlesPaused) Speak(lines, canStart);
         });
+        // PC modunda önceki cümle bitirilirken sıradaki altyazı ekrandan kalkabilir; replik kaybolmasın.
+        if (IsPcMode) built.SpeechGraceMilliseconds = 4000;
         pipeline = built;
     }
 

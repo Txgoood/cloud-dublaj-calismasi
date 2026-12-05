@@ -309,6 +309,15 @@ public class SubtitlePipelineTests
     }
 
     [Fact]
+    public void BlackFrameIsDetected()
+    {
+        var frame = Frame.Blank(64, 64);
+        Assert.True(frame.IsBlack());
+        frame.Pixels[0] = 200;
+        Assert.False(frame.IsBlack());
+    }
+
+    [Fact]
     public async Task OpeningAPromptDoesNotInvalidateDialogueAlreadyReadyToPlay()
     {
         var pipeline = new SubtitlePipeline(new FakeReader("Need anything?", "Purchase a longarm", "Purchase a longarm"),

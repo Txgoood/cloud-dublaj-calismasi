@@ -23,6 +23,18 @@ public sealed class Frame(byte[] pixels, int width, int height, int stride)
         return new Frame(pixels, width, height, width * 4);
     }
 
+    /// <summary>Seyrek örneklemede hiç aydınlık nokta yoksa görüntü simsiyahtır.</summary>
+    public bool IsBlack()
+    {
+        for (var y = 0; y < Height; y += 8)
+            for (var x = 0; x < Width; x += 8)
+            {
+                var i = (y * Stride) + (x * 4);
+                if (Pixels[i] > 12 || Pixels[i + 1] > 12 || Pixels[i + 2] > 12) return false;
+            }
+        return true;
+    }
+
     public Frame Crop(int x, int y, int width, int height)
     {
         x = Math.Clamp(x, 0, Width);
