@@ -44,6 +44,35 @@ public sealed record GtaCharacterCatalog(int SchemaVersion, string Game, Uri Cre
         return result;
     }
 
+    private static readonly HashSet<string> Titles = new(["SIR", "BIG", "THE", "CAPTAIN", "OFFICER", "DR", "MR", "MRS", "MS"],
+        StringComparer.Ordinal);
+
+    /// <summary>
+    /// Altyazı çoğu zaman yalnız ilk adı yazar ("Kenton:" için katalogda "Kenton Rees" var). İlk ad yalnız tek karaktere
+    /// aitse, tam ad olarak kayıtlı değilse ve genel bir etiket (Local, Worker) değilse takma ad olur (yalnız birebir eşleşme).
+    /// </summary>
+    private static readonly Lazy<Dictionary<string, string>> FirstNames = new(BuildFirstNames);
+
+    private static Dictionary<string, string> BuildFirstNames()
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var character in Embedded.Characters)
+        {
+            var tokens = NormalizeLabel(character.Name).Split(' ');
+            var index = 0;
+            while (index < tokens.Length - 1 && Titles.Contains(tokens[index])) index++;
+            if (tokens.Length < 2 || index >= tokens.Length - 1 && Titles.Contains(tokens[index])) continue;
+            var first = tokens[index];
+            if (first.Length < 4 || !first.All(char.IsLetter) || VoiceCast.GenericSpeakerGroup(first) is not null) continue;
+            if (!owners.TryGetValue(first, out var set)) owners[first] = set = new(StringComparer.Ordinal);
+            set.Add(VoiceKey(character));
+        }
+        foreach (var (first, keys) in owners)
+            if (keys.Count == 1 && !SpeakerNames.Value.ContainsKey(first)) result[first] = keys.First();
+        return result;
+    }
+
     public static string VoiceKey(GtaCharacter character) => character.Id switch
     {
         "jason-duval" => "JASON",
@@ -63,6 +92,8 @@ public sealed record GtaCharacterCatalog(int SchemaVersion, string Game, Uri Cre
         if (string.IsNullOrWhiteSpace(label) || label.Length > 64) return null;
         var name = NormalizeLabel(label);
         if (SpeakerNames.Value.TryGetValue(name, out var exact)) return exact;
+        // Yalnız birebir ilk ad; bulanık düzeltme (aşağıda) tam adlarla sınırlı kalır.
+        if (FirstNames.Value.TryGetValue(name, out var firstName)) return firstName;
         if (!allowOcrCorrection || name.Length < 5 || !name.All(c => char.IsLetter(c) || c == ' '))
             return null;
         var spaces = name.Count(c => c == ' ');

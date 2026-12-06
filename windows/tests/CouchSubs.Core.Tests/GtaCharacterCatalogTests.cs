@@ -68,6 +68,24 @@ public sealed class GtaCharacterCatalogTests
         Assert.Equal(202, cast.Assignments.Count);
     }
 
+    [Theory]
+    [InlineData("Kenton", "KENTON REES")]
+    [InlineData("TODD", "SIR TODD BANCROFT")]
+    public void FirstNameOfASingleCharacterMatchesThatCharacter(string label, string expected) =>
+        Assert.Equal(expected, GtaCharacterCatalog.MatchSpeaker(label));
+
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("Worker")]
+    [InlineData("Officer")]
+    [InlineData("Sir")]
+    public void GenericLabelsAndTitlesDoNotBecomeCharacters(string label) =>
+        Assert.Null(GtaCharacterCatalog.MatchSpeaker(label));
+
+    [Fact]
+    public void FirstNamesAreNotUsedForFuzzyCorrection() =>
+        Assert.Null(GtaCharacterCatalog.MatchSpeaker("SHIFLE", allowOcrCorrection: true));
+
     [Fact]
     public void CatalogReadsAnExactMixedCaseSpeakerLabelAndKeepsTheSpokenText()
     {
