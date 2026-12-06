@@ -28,7 +28,9 @@ internal sealed class PxPlayAudioCapture : IPxPlayAudioCapture
             }
             catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
             {
-                CouchSubs.Core.LiveDiagnostics.Record("speaker.pxplay_error", source: error.GetType().Name);
+                // Çeviri durdurulurken Windows ses nesnesi atılır; bu hata gerçek bir kopma değildir.
+                if (!token.IsCancellationRequested)
+                    CouchSubs.Core.LiveDiagnostics.Record("speaker.pxplay_error", source: error.GetType().Name);
                 Trace.TraceWarning("PXPlay audio capture: {0}", error.Message);
             }
             finally

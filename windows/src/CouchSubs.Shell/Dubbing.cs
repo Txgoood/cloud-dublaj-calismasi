@@ -256,6 +256,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         if (canStart?.Invoke() == false)
         {
             Interlocked.Add(ref lateLines, lines.Count);
+            RecordDrop("late", lines);
             return;
         }
         lock (gate) if (disposed) return;
@@ -265,12 +266,20 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         lock (gate)
         {
             if (SmartTiming && !timingPolicy.Accept(lines, Environment.TickCount64))
+            {
+                RecordDrop("timing_policy", lines);
                 return;
+            }
             droppedLines += queue.Count;
+            if (queue.Count > 0) RecordDrop("replaced", queue.Select(item => item.Line).ToArray());
             queue.Clear();
             var submittedMs = Environment.TickCount64;
             foreach (var line in lines) queue.Enqueue((line, null, submittedMs, canStart));
-            while (queue.Count > Backlog) { queue.Dequeue(); droppedLines++; }
+            while (queue.Count > Backlog)
+            {
+                RecordDrop("backlog", [queue.Dequeue().Line]);
+                droppedLines++;
+            }
             // Keep the audible line and queue the latest subtitle for when it finishes.
             if (finishingExpressiveLine)
             {
@@ -294,6 +303,14 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             server().StopSpeech(switchOnly: Output == DubbingOutput.Switch);
         }
         _ = Task.Run(() => RunAsync(number));
+    }
+
+    /// <summary>Seslendirilmeden atlanan satırlar tanı kaydında nedeniyle görünür.</summary>
+    private static void RecordDrop(string reason, IReadOnlyList<SpokenLine> lines)
+    {
+        foreach (var line in lines)
+            LiveDiagnostics.Record("dubbing.dropped", source: reason,
+                line: line.DiagnosticId ?? LiveDiagnostics.LineKey(line.Turkish));
     }
 
     private static IReadOnlyList<SpokenLine> JoinSameSpeaker(IReadOnlyList<SpokenLine> lines)
