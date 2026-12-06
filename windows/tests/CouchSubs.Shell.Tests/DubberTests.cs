@@ -125,6 +125,27 @@ public class DubberTests
         Assert.Equal(0, audio.Stopped);
     }
 
+    [Fact]
+    public async Task FailingPlaybackDoesNotDropTheRestOfTheTurn()
+    {
+        var synth = new FakeSynth();
+        var audio = new FakeAudio();
+        using var server = new SubtitleServer(0);
+        var failures = new List<string>();
+        await using var dubber = new Dubber(new FakeModel(synth), audio, () => server, () => 8787,
+            action => action()) { Output = DubbingOutput.Computer };
+        dubber.Failed += failures.Add;
+        audio.OnPlay = () =>
+        {
+            if (audio.Played == 1) throw new InvalidOperationException("Ses cihazı yok.");
+        };
+
+        dubber.Speak([new SpokenLine("One.", "Bir.", "Andrew"), new SpokenLine("Two.", "İki.", "Cal", NewTurn: true)]);
+
+        await WaitUntil(() => audio.Played == 2);
+        Assert.Contains("Ses cihazı yok.", failures);
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);

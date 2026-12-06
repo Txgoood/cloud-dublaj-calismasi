@@ -447,9 +447,20 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         });
     }
 
+    /// <summary>Sıradaki cümleyi hazırlar; hazırlık hatası kuyruğu çökertmez.</summary>
+    private Task<ReadySpeech?>? NextSafe(int number)
+    {
+        try { return Next(number); }
+        catch (Exception error)
+        {
+            ReportFailure(error);
+            return null;
+        }
+    }
+
     private async Task RunAsync(int number)
     {
-        var next = Next(number);
+        var next = NextSafe(number);
         while (next is not null)
         {
             var result = await next;
@@ -462,7 +473,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             if (tooLate || ready.CanStart?.Invoke() == false)
             {
                 Interlocked.Increment(ref lateLines);
-                next = Next(number);
+                next = NextSafe(number);
                 continue;
             }
             var finishCurrent = !ready.Preview && (FinishCurrentLine ||
@@ -472,14 +483,21 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
                 if (number != generation) return;
                 finishingExpressiveLine = finishCurrent;
                 if (finishCurrent && FinishCurrentLine)
-                    preparedDuringPlayback ??= Next(number);
+                    preparedDuringPlayback ??= NextSafe(number);
             }
             // The ordinary path still prepares the next line during playback.
-            next = finishCurrent ? null : Next(number);
+            next = finishCurrent ? null : NextSafe(number);
             try
             {
                 if (!ready.Preview) PlaybackStarted?.Invoke(ready.Line);
                 await PlayAsync(ready, ready.Preview ? DubbingOutput.Computer : Output, number);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                // Ses cihazı veya olay işleyicisi hata verirse tur sürer: sıradaki cümleler kaybolmaz.
+                LiveDiagnostics.Record("dubbing.play_error", source: error.GetType().Name,
+                    line: ready.Line.DiagnosticId ?? LiveDiagnostics.LineKey(ready.Line.Turkish));
+                ReportFailure(error);
             }
             finally
             {
@@ -494,7 +512,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
                 }
             }
             if (number != Generation) return;
-            if (finishCurrent) next ??= Next(number);
+            if (finishCurrent) next ??= NextSafe(number);
         }
         lock (gate)
         {

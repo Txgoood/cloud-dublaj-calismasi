@@ -295,6 +295,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             LastPair = (source, translated);
             LastBox = box;
             speech = speechEligible && number == lastSpeechRequested ? SpeechReady : null;
+            // Çevirisi gösterilen ama sesi hiç istenmeyen satır: sonradan gelen yeni satır öne geçti.
+            if (speechEligible && speech is null)
+                LiveDiagnostics.Record("dubbing.dropped", source: "superseded_before_speech", line: sentTranslationId);
             if (speech is not null)
             {
                 lastDispatchedSpeech = source;
